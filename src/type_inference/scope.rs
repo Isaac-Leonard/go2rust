@@ -24,7 +24,6 @@ impl Scope {
         Self {
             types: [
                 "any",
-                "bool",
                 "byte",
                 "comparable",
                 "complex64",
@@ -32,13 +31,11 @@ impl Scope {
                 "error",
                 "float32",
                 "float64",
-                "int",
                 "int8",
                 "int16",
                 "int32",
                 "int64",
                 "rune",
-                "string",
                 "uint",
                 "uint8",
                 "uint16",
@@ -47,7 +44,13 @@ impl Scope {
                 "uintptr",
             ]
             .into_iter()
-            .map(|name| (name.to_string(), GoType::Unknown))
+            .map(|name| (name, GoType::Unknown))
+            .chain([
+                ("bool", GoType::Bool),
+                ("int", GoType::Int),
+                ("string", GoType::String),
+            ])
+            .map(|(name, typ)| (name.to_string(), typ))
             .collect(),
             variables: [
                 "Append", "Copy", "Clear", "Close", "complex", "real", "imag", "delete", "len",
