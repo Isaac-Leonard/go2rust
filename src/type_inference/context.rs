@@ -34,7 +34,7 @@ impl Context {
 
     /// Traverses scopes until it finds the given variable and returns it's type, cloning it to not deal with any references.
     /// Returns `None` if the variable cannot be found.
-    pub fn get_variable(&self, name: &str) -> Option<(GoType, Self)> {
+    pub fn get_variable_or(&self, name: &str) -> Option<(GoType, Self)> {
         if let Some(var) = self.get_local_variable(name) {
             return Some((var, self.clone()));
         }
@@ -51,6 +51,27 @@ impl Context {
             }
         }
         None
+    }
+
+    /// Traverses scopes until it finds the given variable and returns it's type, cloning it to not deal with any references.
+    /// Returns `None` if the variable cannot be found.
+    pub fn get_variable_or_unknown(&self, name: &str) -> (GoType, Self) {
+        if let Some(var) = self.get_local_variable(name) {
+            return (var, self.clone());
+        }
+        for (i, scope) in self.parents.iter().enumerate() {
+            if let Some(var) = scope.borrow().get_variable(name) {
+                return (
+                    var,
+                    Self {
+                        scope: scope.clone(),
+                        parents: self.parents[i + 1..].to_vec(),
+                        pos: 0,
+                    },
+                );
+            }
+        }
+        (GoType::Unknown, self.clone())
     }
 
     /// Returns the next subscope expected by the program.
@@ -109,5 +130,24 @@ impl Context {
             }
         }
         None
+    }
+
+    pub fn get_type_or_unknown(&self, name: &str) -> (GoType, Self) {
+        if let Some(var) = self.get_local_type(name) {
+            return (var, self.clone());
+        }
+        for (i, scope) in self.parents.iter().enumerate() {
+            if let Some(var) = scope.borrow().get_type(name) {
+                return (
+                    var,
+                    Self {
+                        scope: scope.clone(),
+                        parents: self.parents[i + 1..].to_vec(),
+                        pos: 0,
+                    },
+                );
+            }
+        }
+        (GoType::Unknown, self.clone())
     }
 }
