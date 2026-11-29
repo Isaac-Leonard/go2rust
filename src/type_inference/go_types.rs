@@ -1,0 +1,51 @@
+use crate::ast::{FuncType, Type, TypeElem};
+
+// TODO Figure out what we want this to actually represent
+// And furthermore how we want to represent types that are declared and infered.
+#[derive(Clone, Debug)]
+pub enum GoType {
+    Bool,
+    String,
+    Int,
+    Float,
+    Imag,
+    Char,
+    Function(FuncType),
+    Declared(Type),
+    Unknown,
+    TypeParam(TypeElem),
+    Type(Type),
+    Pointer(Box<GoType>),
+    /// For function returns
+    List(Vec<Type>),
+}
+
+impl GoType {
+    /// Returns `true` if the go type is [`Unknown`].
+    ///
+    /// [`Unknown`]: GoType::Unknown
+    #[must_use]
+    pub fn is_unknown(&self) -> bool {
+        matches!(self, Self::Unknown)
+    }
+
+    /// Returns `true` if the go type is [`Int`].
+    ///
+    /// [`Int`]: GoType::Int
+    #[must_use]
+    pub fn is_int(&self) -> bool {
+        matches!(self, Self::Int)
+    }
+}
+
+impl Default for GoType {
+    fn default() -> Self {
+        Self::Unknown
+    }
+}
+
+impl From<Type> for GoType {
+    fn from(value: Type) -> Self {
+        Self::Declared(value)
+    }
+}

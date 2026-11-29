@@ -1,0 +1,115 @@
+use std::{
+    cell::{RefCell, RefMut},
+    collections::HashMap,
+    rc::Rc,
+};
+
+use super::GoType;
+
+/// Contains lists of variables declared and used in a given program scope such as the entire program or a function.
+#[derive(Debug, Default)]
+pub struct Scope {
+    //Named generics, or declared types in this scope
+    pub types: HashMap<String, GoType>,
+    /// function arguments or variables declared in this scope
+    pub variables: HashMap<String, GoType>,
+    /// Functions declared in this scope with their own arguments and local variables
+    // TODO Try remove this
+    // We had it as just a normal field but eventually this didn't work with the Context struct.
+    pub sub_scopes: Vec<Rc<RefCell<Scope>>>,
+}
+
+impl Scope {
+    pub fn new_universe() -> Self {
+        Self {
+            types: [
+                "any",
+                "bool",
+                "byte",
+                "comparable",
+                "complex64",
+                "complex128",
+                "error",
+                "float32",
+                "float64",
+                "int",
+                "int8",
+                "int16",
+                "int32",
+                "int64",
+                "rune",
+                "string",
+                "uint",
+                "uint8",
+                "uint16",
+                "uint32",
+                "uint64",
+                "uintptr",
+            ]
+            .into_iter()
+            .map(|name| (name.to_string(), GoType::Unknown))
+            .collect(),
+            variables: [
+                "Append", "Copy", "Clear", "Close", "complex", "real", "imag", "delete", "len",
+                "cap", "make", "min", "max", "new", "panic", "recover", "print",
+                "println", //functions
+                "nil",     // Zero value:
+            ]
+            .into_iter()
+            .map(|s| (s.to_string(), GoType::Unknown))
+            .chain(
+                [
+                    // Constants:
+                    ("true", GoType::Bool),
+                    ("false", GoType::Bool),
+                    ("iota", GoType::Int),
+                ]
+                .map(|(name, typ)| (name.to_string(), typ)),
+            )
+            .collect(),
+            sub_scopes: vec![],
+        }
+    }
+
+    pub fn set_variable(&mut self, name: String, typ: GoType) {
+        self.variables.insert(name, typ);
+    }
+
+    pub fn add_variables<I: IntoIterator<Item = (String, GoType)>>(&mut self, variables: I) {
+        self.variables.extend(variables);
+    }
+
+    pub fn add_type(&mut self, name: String, typ: impl Into<GoType>) {
+        self.types.insert(name, typ.into());
+    }
+
+    pub fn add_types<I: IntoIterator<Item = (String, GoType)>>(&mut self, types: I) {
+        self.types.extend(types);
+    }
+
+    // TODO Make this not take a new scope and just return one
+    pub fn add_sub_scope(&mut self, sub_scope: Scope) -> RefMut<Scope> {
+        let sub_scope = Rc::new(RefCell::new(sub_scope));
+        self.sub_scopes.push_mut(sub_scope.clone()).borrow_mut()
+    }
+
+    pub fn add_sub_scopes(&mut self, sub_scopes: Vec<Scope>) {
+        self.sub_scopes.extend(
+            sub_scopes
+                .into_iter()
+                .map(|scope| Rc::new(RefCell::new(scope))),
+        );
+    }
+
+    // Clones the variable out rather then returning a reference
+    // Probably more efficient then doing any mapping with closures.
+    pub fn get_variable(&self, name: &str) -> Option<GoType> {
+        self.variables.get(name).cloned()
+    }
+
+    // Clones the variable out rather then returning a reference
+    // Probably more efficient then doing any mapping with closures.
+    pub fn get_type(&self, name: &str) -> Option<GoType> {
+        self.types.get(name).cloned()
+    }
+}
