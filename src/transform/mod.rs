@@ -11,7 +11,7 @@ use crate::{
         ConstSpec, Decl, Declaration, File, FuncDecl, FuncType, Import, ParameterSpec, Type,
         TypeSpec, VarSpec,
     },
-    name_resolution::Context,
+    type_inference::Context,
 };
 
 pub fn convert_ast(file: File, context: &mut Context) -> Result<String, String> {
@@ -249,7 +249,7 @@ mod tests {
     use gosyn::Parser;
 
     use super::convert_ast;
-    use crate::{Context, name_resolution::Scope};
+    use crate::{Context, type_inference::Scope};
 
     /// Transforms the golang string into rust then asserts that it is exactly equal to the given rust string.
     fn assert_transformation(golang: &str, rust: &str) {

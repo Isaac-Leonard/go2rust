@@ -6,7 +6,7 @@ use crate::ast::{
 };
 
 use crate::transform::convert_function_signature;
-use crate::{name_resolution::Context, transform::expressions::convert_expr};
+use crate::{transform::expressions::convert_expr, type_inference::Context};
 
 /// This is used to hold type declarations that cannot be inserted in place but that need to be inserted somewhere.
 /// This is needed because Go allows for nameless structs and interfaces but rust does not so we must give them names and declare them separately then reference their names in place.

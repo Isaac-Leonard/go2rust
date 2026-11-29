@@ -11,7 +11,7 @@ use crate::{
         BlockStmt, ConstSpec, Decl, Declaration, Expression, File, FuncDecl, Ident, Statement,
         VarSpec,
     },
-    name_resolution::{Context, GoType, Scope},
+    type_inference::{Context, GoType, Scope},
 };
 
 pub fn infer_types_for_file(ast: &File, scope: Rc<RefCell<Scope>>) {
@@ -317,7 +317,7 @@ mod test {
             ArrayType, BasicLit, Expression, Field, NameType, NamedField, SliceType, StructType,
             Type,
         },
-        name_resolution::{Context, GoType, find_use_idents},
+        type_inference::{Context, GoType, find_use_idents},
     };
 
     use super::infer_types_for_file;

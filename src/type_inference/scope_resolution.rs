@@ -730,7 +730,7 @@ pub mod test {
 
     use crate::{
         ast::{NameType, Type},
-        name_resolution::{GoType, find_use_idents},
+        type_inference::{GoType, find_use_idents},
     };
 
     use super::Scope;

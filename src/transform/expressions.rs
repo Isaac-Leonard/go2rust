@@ -5,11 +5,11 @@ use crate::{
         ArrayType, BasicLit, Call, CompositeLit, Element, Expression, FuncLit, Index, KeyedElement,
         LiteralValue, MapType, Selector, Slice, SliceType, Type,
     },
-    name_resolution::Context,
     transform::{
         statements::convert_block_stmt,
         types::{WithExtraTypeDecls, convert_unnamed_type},
     },
+    type_inference::Context,
 };
 
 fn convert_function_literal(func: &FuncLit, context: &mut Context) -> String {

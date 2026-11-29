@@ -4,7 +4,7 @@ use crate::{
         FuncType, InterfaceElem, KeyedElement, LiteralValue, Statement, SwitchStmt, Type,
         TypeParamDecl, TypeSpec, TypeTerm, VarSpec,
     },
-    name_resolution::Context,
+    type_inference::Context,
 };
 
 pub struct Hooks {

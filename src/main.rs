@@ -1,9 +1,8 @@
 pub mod ast;
 pub mod cli;
 pub mod hooks;
-pub mod name_resolution;
 pub mod transform;
-pub mod type_inferance;
+pub mod type_inference;
 pub mod utils;
 
 use std::{cell::RefCell, rc::Rc};
@@ -17,7 +16,7 @@ use hooks::{
         upper_case_string_types,
     },
 };
-use name_resolution::{Context, find_use_idents};
+use type_inference::{Context, find_use_idents};
 
 fn main() {
     let cli = Cli::parse();

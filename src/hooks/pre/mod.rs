@@ -6,7 +6,7 @@ use crate::{
         IfStmt, InstantiatedType, NameType, Operation, QualifiedName, ShortVarDecl, Statement,
         SwitchStmt, Type,
     },
-    name_resolution::Context,
+    type_inference::Context,
 };
 
 pub fn upper_case_string_types(typ: &mut Type, _context: &mut Context) {

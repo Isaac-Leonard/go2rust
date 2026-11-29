@@ -5,8 +5,8 @@ use crate::{
         BlockStmt, BranchStmt, DeclStmt, ExprSwitchStmt, Expression, ForStmt, IfStmt, RangeStmt,
         ShortVarDecl, Statement, SwitchStmt,
     },
-    name_resolution::Context,
     transform::expressions::convert_call,
+    type_inference::Context,
 };
 
 use super::{
