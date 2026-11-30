@@ -22,6 +22,14 @@ where
     }
 }
 
+pub trait Spec {
+    fn names(&self) -> &Vec<Ident>;
+
+    fn typ(&self) -> Option<&Type>;
+
+    fn values(&self) -> &Vec<Expression>;
+}
+
 #[derive(Default, Debug, Clone)]
 pub struct VarSpec {
     pub docs: Vec<Comment>,
@@ -41,6 +49,20 @@ impl From<gosyn::ast::VarSpec> for VarSpec {
     }
 }
 
+impl Spec for VarSpec {
+    fn names(&self) -> &Vec<Ident> {
+        &self.name
+    }
+
+    fn typ(&self) -> Option<&Type> {
+        self.typ.as_ref()
+    }
+
+    fn values(&self) -> &Vec<Expression> {
+        &self.values
+    }
+}
+
 #[derive(Default, Debug, Clone)]
 pub struct ShortVarDecl {
     pub name: Vec<Ident>,
@@ -53,6 +75,20 @@ impl From<gosyn::ast::ShortVarDecl> for ShortVarDecl {
             name: value.name.map_into(),
             values: value.values.map_into(),
         }
+    }
+}
+
+impl Spec for ShortVarDecl {
+    fn names(&self) -> &Vec<Ident> {
+        &self.name
+    }
+
+    fn typ(&self) -> Option<&Type> {
+        None
+    }
+
+    fn values(&self) -> &Vec<Expression> {
+        &self.values
     }
 }
 
@@ -72,6 +108,20 @@ impl From<gosyn::ast::ConstSpec> for ConstSpec {
             typ: value.typ.map(Into::into),
             values: value.values.map_into(),
         }
+    }
+}
+
+impl Spec for ConstSpec {
+    fn names(&self) -> &Vec<Ident> {
+        &self.name
+    }
+
+    fn typ(&self) -> Option<&Type> {
+        self.typ.as_ref()
+    }
+
+    fn values(&self) -> &Vec<Expression> {
+        &self.values
     }
 }
 

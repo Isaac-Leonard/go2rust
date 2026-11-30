@@ -1,10 +1,11 @@
+use core::fmt::Debug;
 use std::{cell::RefCell, rc::Rc};
 
 use gosyn::token::{LitKind, Operator};
 
 use crate::ast::{
     ArrayType, DeclStmt, Field, FieldDecl, IfStmt, NameType, Operation, ParenType, PointerType,
-    SliceType, Type, TypeSpec,
+    SliceType, Spec, Type, TypeSpec,
 };
 use crate::{
     ast::{
@@ -24,22 +25,8 @@ pub fn infer_types_for_file(ast: &File, scope: Rc<RefCell<Scope>>) {
             Declaration::Function(func_decl) => infer_types_for_func_decl(func_decl, &mut context),
             // I don't believe there's anything to actually do here
             Declaration::Type(decl) => {}
-            Declaration::Const(decl) => infer_types_for_const_decl(decl, &mut context),
-            Declaration::Variable(decl) => infer_types_for_var_decl(decl, &mut context),
-        }
-    }
-}
-
-fn infer_types_for_const_decl(decl: &Decl<ConstSpec>, context: &mut Context) {
-    for spec in &decl.specs {
-        for (name, value) in spec.name.iter().zip(&spec.values) {
-            if context.get_local_variable(&name.name).unwrap().is_unknown() {
-                context.set_local_variable(
-                    name.name.as_str(),
-                    // TODO Do we need to store context with variable types, I really hope not but I think we might.
-                    infer_type_for_expression(value, context).0,
-                );
-            };
+            Declaration::Const(decl) => infer_types_for_decl(decl, &mut context),
+            Declaration::Variable(decl) => infer_types_for_decl(decl, &mut context),
         }
     }
 }
@@ -79,10 +66,10 @@ fn infer_types_in_stmt(stmt: &Statement, context: &mut Context) {
         Statement::Select(select_stmt) => todo!(),
         Statement::Declaration(decl_stmt) => match decl_stmt {
             DeclStmt::Type(decl) => {}
-            DeclStmt::Const(decl) => infer_types_for_const_decl(decl, context),
-            DeclStmt::Variable(decl) => infer_types_for_var_decl(decl, context),
+            DeclStmt::Const(decl) => infer_types_for_decl(decl, context),
+            DeclStmt::Variable(decl) => infer_types_for_decl(decl, context),
         },
-        Statement::ShortVarDecl(short_var_decl) => todo!(),
+        Statement::ShortVarDecl(short_var_decl) => todo![],
         Statement::Empty(_) | Statement::Branch(_) => {}
     }
 }
@@ -101,10 +88,10 @@ fn infer_types_in_if_statement(if_stmt: &IfStmt, context: &mut Context) {
     }
 }
 
-fn infer_types_for_var_decl(decl: &Decl<VarSpec>, context: &mut Context) {
+fn infer_types_for_decl<S: Spec + Debug>(decl: &Decl<S>, context: &mut Context) {
     for spec in &decl.specs {
-        if spec.name.len() == spec.values.len() {
-            for (name, value) in spec.name.iter().zip(&spec.values) {
+        if spec.names().len() == spec.values().len() {
+            for (name, value) in spec.names().iter().zip(spec.values()) {
                 if context.get_local_variable(&name.name).unwrap().is_unknown() {
                     context.set_local_variable(
                         name.as_str(),
