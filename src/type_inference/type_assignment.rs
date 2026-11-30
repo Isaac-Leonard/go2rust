@@ -165,4 +165,17 @@ pub mod test {
         let typ = if_context.get_local_variable("test").unwrap();
         assert_matches!(typ, GoType::Bool)
     }
+
+    #[test]
+    fn short_var_decl_inside_if_init_and_body_in_function_is_infered_correctly() {
+        let mut context = infer_types_for("package main\nfunc fun(){if ok:=true; ok{test:=true}}");
+        let mut file_context = context.next_scope().unwrap();
+        let mut function_context = file_context.next_scope().unwrap();
+        let mut init_context = function_context.next_scope().unwrap();
+        let typ = init_context.get_local_variable("ok").unwrap();
+        assert_matches!(typ, GoType::Bool);
+        let mut if_context = init_context.next_scope().unwrap();
+        let typ = if_context.get_local_variable("test").unwrap();
+        assert_matches!(typ, GoType::Bool)
+    }
 }
