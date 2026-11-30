@@ -31,6 +31,10 @@ impl GoType {
     pub fn is_int(&self) -> bool {
         matches!(self, Self::Basic(BasicType::Int))
     }
+
+    pub fn int() -> Self {
+        Self::Basic(BasicType::Int)
+    }
 }
 
 impl Default for GoType {

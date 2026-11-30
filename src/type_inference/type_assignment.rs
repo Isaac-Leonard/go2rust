@@ -15,7 +15,7 @@ use crate::{
     type_inference::{Context, GoType, Scope},
 };
 
-use super::infer_type_for_expression;
+use super::{BasicType, infer_type_for_expression};
 
 pub fn infer_types_for_file(ast: &File, scope: Rc<RefCell<Scope>>) {
     let mut context = Context::new(scope);
@@ -91,10 +91,30 @@ fn infer_types_in_switch_statement(switch_stmt: &crate::ast::SwitchStmt, context
 
 fn infer_types_in_range_statement(range_stmt: &RangeStmt, context: &mut Context) {
     let mut context = context.next_scope().unwrap();
-    let (range_type, range_context) = infer_type_for_expression(&range_stmt.expr, &mut context);
-    let range_typ = resolve_to_base_type(range_type, range_context);
+    if range_stmt.op == Some(Operator::Define) {
+        let (range_type, range_context) = infer_type_for_expression(&range_stmt.expr, &mut context);
+        let (range_type, mut range_context) = resolve_to_base_type(range_type, range_context);
+        // We duplicate the type for range expression types that can only have one iterator and trust that only one iteration variable is present.
+        let (key, value) = match range_type {
+            GoType::Basic(BasicType::Int) => (GoType::int(), GoType::int()),
+            GoType::Function(func_type) => todo!(),
+            GoType::Declared(Type::Map(map)) => ((*map.key).into(), (*map.val).into()),
+            GoType::Declared(
+                Type::Slice(SliceType { typ }) | Type::Array(ArrayType { typ, .. }),
+            ) => (GoType::int(), (*typ).into()),
+            _ => (GoType::Unknown, GoType::Unknown),
+        };
+        if let Some(Expression::Ident(name)) = &range_stmt.key {
+            context.set_local_variable(name.as_str(), key);
+        }
+        if let Some(Expression::Ident(name)) = &range_stmt.value {
+            context.set_local_variable(name.as_str(), value);
+        }
+    }
+    infer_types_in_block_statement(&range_stmt.body, &mut context);
 }
 
+/// Resolves through named types and pointer types to find the inherent type.
 fn resolve_to_base_type(typ: GoType, context: Context) -> (GoType, Context) {
     match typ {
         GoType::TypeParam(_)
@@ -103,8 +123,33 @@ fn resolve_to_base_type(typ: GoType, context: Context) -> (GoType, Context) {
         | GoType::Basic(_)
         | GoType::Unknown
         | GoType::Function(_) => (typ.clone(), context),
-        GoType::Declared(_) => todo![],
-        GoType::Pointer(go_type) => todo!(),
+        GoType::Declared(typ) => resolve_base_type_2(typ, context),
+        GoType::Pointer(go_type) => resolve_to_base_type(*go_type, context),
+    }
+}
+
+fn resolve_base_type_2(typ: Type, context: Context) -> (GoType, Context) {
+    match typ {
+        Type::Name(name_type) => match name_type {
+            NameType::Ident(name) => {
+                let (typ, context) = context.get_type_or_unknown(name.as_str());
+                resolve_to_base_type(typ, context)
+            }
+            // We just return unknown here because we currently only parse one file at a time and don't examine external packages.
+            // TODO Fix this once we start processing imports properly
+            _ => (GoType::Unknown, context),
+        },
+        Type::Instantiated(instantiated_type) => todo!(),
+        Type::Map(_)
+        | Type::Array(_)
+        | Type::Slice(_)
+        | Type::Function(_)
+        | Type::Struct(_)
+        | Type::Channel(_)
+        | Type::Interface(_) => (GoType::Declared(typ), context),
+        Type::Pointer(PointerType { typ }) | Type::Paren(ParenType { typ }) => {
+            resolve_base_type_2(*typ, context)
+        }
     }
 }
 
@@ -227,5 +272,90 @@ pub mod test {
         let mut if_context = init_context.next_scope().unwrap();
         let typ = if_context.get_local_variable("test").unwrap();
         assert_matches!(typ, GoType::Basic(BasicType::Bool))
+    }
+
+    #[test]
+    fn multi_decl_inside_range_statement_for_map_in_function_is_infered_as_correctly() {
+        let mut context = infer_types_for(
+            "package main\nfunc fun(){var test_map = map[string]bool{}\nfor key, val := range test_map{}}",
+        );
+        let mut file_context = context.next_scope().unwrap();
+        let mut function_context = file_context.next_scope().unwrap();
+        let mut for_context = function_context.next_scope().unwrap();
+        let key_type = for_context.get_local_variable("key").unwrap();
+        assert_matches!(
+            key_type,
+            GoType::Declared(Type::Name(NameType::Ident(name))) if name.as_str() == "string"
+        );
+        let val_type = for_context.get_local_variable("val").unwrap();
+        assert_matches!(val_type,
+            GoType::Declared(Type::Name(NameType::Ident(name))) if name.as_str() == "bool"
+        );
+    }
+
+    #[test]
+    fn multi_decl_inside_range_statement_for_array_in_function_is_infered_as_correctly() {
+        let mut context = infer_types_for(
+            "package main\nfunc fun(){var test_array = [2]bool{}\nfor i, val := range test_array{}}",
+        );
+        let mut file_context = context.next_scope().unwrap();
+        let mut function_context = file_context.next_scope().unwrap();
+        let mut for_context = function_context.next_scope().unwrap();
+        let i_type = for_context.get_local_variable("i").unwrap();
+        assert_matches!(i_type, GoType::Basic(BasicType::Int));
+        let val_type = for_context.get_local_variable("val").unwrap();
+        assert_matches!(val_type,
+            GoType::Declared(Type::Name(NameType::Ident(name))) if name.as_str() == "bool"
+        );
+    }
+
+    #[test]
+    fn single_decl_inside_range_statement_for_array_in_function_is_infered_as_correctly() {
+        let mut context = infer_types_for(
+            "package main\nfunc fun(){var test_array = [2]bool{}\nfor i := range test_array{}}",
+        );
+        let mut file_context = context.next_scope().unwrap();
+        let mut function_context = file_context.next_scope().unwrap();
+        let mut for_context = function_context.next_scope().unwrap();
+        let i_type = for_context.get_local_variable("i").unwrap();
+        assert_matches!(i_type, GoType::Basic(BasicType::Int));
+    }
+
+    #[test]
+    fn multi_decl_inside_range_statement_for_slice_in_function_is_infered_as_correctly() {
+        let mut context = infer_types_for(
+            "package main\nfunc fun(){var test_slice = []bool{}\nfor i, val := range test_slice{}}",
+        );
+        let mut file_context = context.next_scope().unwrap();
+        let mut function_context = file_context.next_scope().unwrap();
+        let mut for_context = function_context.next_scope().unwrap();
+        let i_type = for_context.get_local_variable("i").unwrap();
+        assert_matches!(i_type, GoType::Basic(BasicType::Int));
+        let val_type = for_context.get_local_variable("val").unwrap();
+        assert_matches!(val_type,
+            GoType::Declared(Type::Name(NameType::Ident(name))) if name.as_str() == "bool"
+        );
+    }
+
+    #[test]
+    fn single_decl_inside_range_statement_for_slice_in_function_is_infered_as_correctly() {
+        let mut context = infer_types_for(
+            "package main\nfunc fun(){var test_slice = []bool{}\nfor i := range test_slice{}}",
+        );
+        let mut file_context = context.next_scope().unwrap();
+        let mut function_context = file_context.next_scope().unwrap();
+        let mut for_context = function_context.next_scope().unwrap();
+        let i_type = for_context.get_local_variable("i").unwrap();
+        assert_matches!(i_type, GoType::Basic(BasicType::Int));
+    }
+
+    #[test]
+    fn single_decl_inside_range_statement_for_integer_in_function_is_infered_as_correctly() {
+        let mut context = infer_types_for("package main\nfunc fun(){for i := range 5{}}");
+        let mut file_context = context.next_scope().unwrap();
+        let mut function_context = file_context.next_scope().unwrap();
+        let mut for_context = function_context.next_scope().unwrap();
+        let i_type = for_context.get_local_variable("i").unwrap();
+        assert_matches!(i_type, GoType::Basic(BasicType::Int));
     }
 }
