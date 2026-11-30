@@ -4,12 +4,7 @@ use crate::ast::{FuncType, Type, TypeElem};
 // And furthermore how we want to represent types that are declared and infered.
 #[derive(Clone, Debug)]
 pub enum GoType {
-    Bool,
-    String,
-    Int,
-    Float,
-    Imag,
-    Char,
+    Basic(BasicType),
     Function(FuncType),
     Declared(Type),
     Unknown,
@@ -34,7 +29,7 @@ impl GoType {
     /// [`Int`]: GoType::Int
     #[must_use]
     pub fn is_int(&self) -> bool {
-        matches!(self, Self::Int)
+        matches!(self, Self::Basic(BasicType::Int))
     }
 }
 
@@ -48,4 +43,14 @@ impl From<Type> for GoType {
     fn from(value: Type) -> Self {
         Self::Declared(value)
     }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum BasicType {
+    Bool,
+    String,
+    Int,
+    Float,
+    Imag,
+    Char,
 }

@@ -14,6 +14,8 @@ use crate::{
     type_inference::{Context, GoType, Scope},
 };
 
+use super::BasicType;
+
 pub fn infer_type_for_expression(expr: &Expression, context: &Context) -> (GoType, Context) {
     match expr {
         Expression::Star(expr) => infer_type_for_expression(&*expr.right, context),
@@ -94,11 +96,11 @@ pub fn infer_type_for_expression(expr: &Expression, context: &Context) -> (GoTyp
         Expression::BasicLit(basic_lit) => match basic_lit.kind {
             // Inline resolve_type here because we don't actually have an `Ident`, I suspect this branch is never ran but best to be safe.
             LitKind::Ident => context.get_variable_or_unknown(basic_lit.value.as_str()),
-            LitKind::String => (GoType::String, context.clone()),
-            LitKind::Integer => (GoType::Int, context.clone()),
-            LitKind::Float => (GoType::Float, context.clone()),
-            LitKind::Imag => (GoType::Imag, context.clone()),
-            LitKind::Char => (GoType::Char, context.clone()),
+            LitKind::String => (GoType::Basic(BasicType::String), context.clone()),
+            LitKind::Integer => (GoType::Basic(BasicType::Int), context.clone()),
+            LitKind::Float => (GoType::Basic(BasicType::Float), context.clone()),
+            LitKind::Imag => (GoType::Basic(BasicType::Imag), context.clone()),
+            LitKind::Char => (GoType::Basic(BasicType::Char), context.clone()),
         },
         Expression::Range(range_expr) => unreachable!(
             "Rang expressions should be captured in range statements and should not exist at this point in the program, got: {range_expr:?}"
@@ -156,7 +158,7 @@ pub fn infer_type_for_operation(op: &Operation, context: &Context) -> (GoType, C
         | Operator::AndAnd
         | Operator::OrOr
         | Operator::Equal
-        | Operator::Not => (GoType::Bool, context.clone()),
+        | Operator::Not => (GoType::Basic(BasicType::Bool), context.clone()),
         Operator::Add => {
             let left_type = infer_type_for_expression(&op.x, context);
             let right_type = infer_type_for_expression(op.y.as_ref().unwrap(), context);
@@ -179,12 +181,12 @@ pub fn infer_type_for_operation(op: &Operation, context: &Context) -> (GoType, C
             }
         }
         Operator::AndNot | Operator::Or | Operator::Shl | Operator::Shr | Operator::Xor => {
-            (GoType::Int, context.clone())
+            (GoType::Basic(BasicType::Int), context.clone())
         }
         Operator::And => {
             if op.y.is_some() {
                 // Bit and
-                (GoType::Int, context.clone())
+                (GoType::Basic(BasicType::Int), context.clone())
             } else {
                 // Address
                 let (typ, context) = infer_type_for_expression(&op.x, context);
@@ -200,7 +202,7 @@ pub fn infer_type_for_operation(op: &Operation, context: &Context) -> (GoType, C
                 left_type
             }
         }
-        Operator::Rem => (GoType::Int, context.clone()),
+        Operator::Rem => (GoType::Basic(BasicType::Int), context.clone()),
         Operator::Arrow => todo!("Cannot yet infer types for channel operations"),
         other => {
             unreachable!["Found unexpected operator type during type inference, got {other:?}"]
@@ -219,7 +221,7 @@ mod test {
             ArrayType, BasicLit, Expression, Field, NameType, NamedField, SliceType, StructType,
             Type,
         },
-        type_inference::{Context, GoType, find_use_idents},
+        type_inference::{BasicType, Context, GoType, find_use_idents},
     };
 
     use crate::type_inference::infer_types_for_file;
@@ -242,7 +244,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("is_bool").0,
-            GoType::Bool
+            GoType::Basic(BasicType::Bool)
         );
     }
 
@@ -252,7 +254,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("is_bool").0,
-            GoType::Bool
+            GoType::Basic(BasicType::Bool)
         );
     }
 
@@ -262,7 +264,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("is_bool").0,
-            GoType::Int
+            GoType::Basic(BasicType::Int)
         );
     }
 
@@ -272,7 +274,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("is_int").0,
-            GoType::Int
+            GoType::Basic(BasicType::Int)
         );
     }
 
@@ -280,7 +282,10 @@ mod test {
     fn var_with_float_value_is_infered_as_float() {
         let mut context = infer_types_for("package main\nvar pi=3.1415");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("pi").0, GoType::Float);
+        assert_matches!(
+            file_context.get_variable_or_unknown("pi").0,
+            GoType::Basic(BasicType::Float)
+        );
     }
 
     #[test]
@@ -289,7 +294,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("complex").0,
-            GoType::Imag
+            GoType::Basic(BasicType::Imag)
         );
     }
 
@@ -299,7 +304,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("is_string").0,
-            GoType::String
+            GoType::Basic(BasicType::String)
         );
     }
 
@@ -309,7 +314,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("is_bool").0,
-            GoType::Bool
+            GoType::Basic(BasicType::Bool)
         );
     }
 
@@ -319,7 +324,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("is_bool").0,
-            GoType::Bool
+            GoType::Basic(BasicType::Bool)
         );
     }
 
@@ -329,7 +334,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("is_bool").0,
-            GoType::Bool
+            GoType::Basic(BasicType::Bool)
         );
     }
 
@@ -339,7 +344,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("is_bool").0,
-            GoType::Bool
+            GoType::Basic(BasicType::Bool)
         );
     }
 
@@ -349,7 +354,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("is_bool").0,
-            GoType::Bool
+            GoType::Basic(BasicType::Bool)
         );
     }
 
@@ -359,7 +364,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("is_bool").0,
-            GoType::Bool
+            GoType::Basic(BasicType::Bool)
         );
     }
 
@@ -369,7 +374,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("is_bool").0,
-            GoType::Bool
+            GoType::Basic(BasicType::Bool)
         );
     }
 
@@ -379,7 +384,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("is_bool").0,
-            GoType::Bool
+            GoType::Basic(BasicType::Bool)
         );
     }
 
@@ -389,7 +394,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("is_bool").0,
-            GoType::Bool
+            GoType::Basic(BasicType::Bool)
         );
     }
 
@@ -401,7 +406,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("is_bool").0,
-            GoType::Bool
+            GoType::Basic(BasicType::Bool)
         );
     }
 
@@ -411,7 +416,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("str").0,
-            GoType::String
+            GoType::Basic(BasicType::String)
         );
     }
 
@@ -421,7 +426,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("str").0,
-            GoType::String
+            GoType::Basic(BasicType::String)
         );
     }
 
@@ -431,7 +436,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("str").0,
-            GoType::String
+            GoType::Basic(BasicType::String)
         );
     }
 
@@ -439,21 +444,30 @@ mod test {
     fn var_with_value_integer_addition_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= 1 + 2");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
     fn var_with_value_int_and_unknown_addition_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= 2 + unknown");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
     fn var_with_value_unknown_and_integer_addition_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= unknown + 3");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
@@ -462,7 +476,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("float").0,
-            GoType::Float
+            GoType::Basic(BasicType::Float)
         );
     }
 
@@ -472,7 +486,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("float").0,
-            GoType::Float
+            GoType::Basic(BasicType::Float)
         );
     }
 
@@ -482,7 +496,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("float").0,
-            GoType::Float
+            GoType::Basic(BasicType::Float)
         );
     }
 
@@ -490,21 +504,30 @@ mod test {
     fn var_with_value_integer_subtraction_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= 1 - 2");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
     fn var_with_value_int_and_unknown_subtraction_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= 2 - unknown");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
     fn var_with_value_unknown_and_integer_subtraction_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= unknown - 3");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
@@ -513,7 +536,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("float").0,
-            GoType::Float
+            GoType::Basic(BasicType::Float)
         );
     }
 
@@ -523,7 +546,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("float").0,
-            GoType::Float
+            GoType::Basic(BasicType::Float)
         );
     }
 
@@ -533,7 +556,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("float").0,
-            GoType::Float
+            GoType::Basic(BasicType::Float)
         );
     }
 
@@ -543,7 +566,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("float").0,
-            GoType::Float
+            GoType::Basic(BasicType::Float)
         );
     }
 
@@ -551,77 +574,110 @@ mod test {
     fn var_with_value_negative_int_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= -3");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
     fn var_with_value_notand_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= a&^b");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
     fn var_with_value_and_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= a&b");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
     fn var_with_value_xor_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= a^b");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
     fn var_with_value_or_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= a|b");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
     fn var_with_value_rhs_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= a>>b");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
     fn var_with_value_lhs_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= a<<b");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
     fn var_with_value_rem_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= a%b");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
     fn var_with_value_int_mul_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= 3*2");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
     fn var_with_value_int_and_unknown_mul_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= 3*a");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
     fn var_with_value_unknown_and_int_mul_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= a*3");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
@@ -630,7 +686,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("float").0,
-            GoType::Float
+            GoType::Basic(BasicType::Float)
         );
     }
 
@@ -640,7 +696,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("float").0,
-            GoType::Float
+            GoType::Basic(BasicType::Float)
         );
     }
 
@@ -650,7 +706,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("float").0,
-            GoType::Float
+            GoType::Basic(BasicType::Float)
         );
     }
 
@@ -658,21 +714,30 @@ mod test {
     fn var_with_value_int_quo_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= 3/2");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
     fn var_with_value_int_and_unknown_quo_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= 3/a");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
     fn var_with_value_unknown_and_int_quo_operation_is_infered_as_int() {
         let mut context = infer_types_for("package main\nvar int= a/3");
         let file_context = context.next_scope().unwrap();
-        assert_matches!(file_context.get_variable_or_unknown("int").0, GoType::Int);
+        assert_matches!(
+            file_context.get_variable_or_unknown("int").0,
+            GoType::Basic(BasicType::Int)
+        );
     }
 
     #[test]
@@ -681,7 +746,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("float").0,
-            GoType::Float
+            GoType::Basic(BasicType::Float)
         );
     }
 
@@ -691,7 +756,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("float").0,
-            GoType::Float
+            GoType::Basic(BasicType::Float)
         );
     }
 
@@ -701,7 +766,7 @@ mod test {
         let file_context = context.next_scope().unwrap();
         assert_matches!(
             file_context.get_variable_or_unknown("float").0,
-            GoType::Float
+            GoType::Basic(BasicType::Float)
         );
     }
 

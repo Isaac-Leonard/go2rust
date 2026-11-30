@@ -4,7 +4,7 @@ use std::{
     rc::Rc,
 };
 
-use super::GoType;
+use super::{BasicType, GoType};
 
 /// Contains lists of variables declared and used in a given program scope such as the entire program or a function.
 #[derive(Debug, Default)]
@@ -46,9 +46,9 @@ impl Scope {
             .into_iter()
             .map(|name| (name, GoType::Unknown))
             .chain([
-                ("bool", GoType::Bool),
-                ("int", GoType::Int),
-                ("string", GoType::String),
+                ("bool", GoType::Basic(BasicType::Bool)),
+                ("int", GoType::Basic(BasicType::Int)),
+                ("string", GoType::Basic(BasicType::String)),
             ])
             .map(|(name, typ)| (name.to_string(), typ))
             .collect(),
@@ -62,9 +62,9 @@ impl Scope {
             .map(|s| (s, GoType::Unknown))
             .chain([
                 // Constants:
-                ("true", GoType::Bool),
-                ("false", GoType::Bool),
-                ("iota", GoType::Int),
+                ("true", GoType::Basic(BasicType::Bool)),
+                ("false", GoType::Basic(BasicType::Bool)),
+                ("iota", GoType::Basic(BasicType::Int)),
             ])
             .map(|(name, typ)| (name.to_string(), typ))
             .collect(),

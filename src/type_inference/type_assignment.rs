@@ -5,7 +5,7 @@ use gosyn::token::{LitKind, Operator};
 
 use crate::ast::{
     ArrayType, DeclStmt, Field, FieldDecl, IfStmt, NameType, Operation, ParenType, PointerType,
-    SliceType, Spec, Type, TypeSpec,
+    RangeStmt, SliceType, Spec, Type, TypeSpec,
 };
 use crate::{
     ast::{
@@ -89,8 +89,23 @@ fn infer_types_in_switch_statement(switch_stmt: &crate::ast::SwitchStmt, context
     todo!()
 }
 
-fn infer_types_in_range_statement(range_stmt: &crate::ast::RangeStmt, context: &mut Context) {
-    todo!()
+fn infer_types_in_range_statement(range_stmt: &RangeStmt, context: &mut Context) {
+    let mut context = context.next_scope().unwrap();
+    let (range_type, range_context) = infer_type_for_expression(&range_stmt.expr, &mut context);
+    let range_typ = resolve_to_base_type(range_type, range_context);
+}
+
+fn resolve_to_base_type(typ: GoType, context: Context) -> (GoType, Context) {
+    match typ {
+        GoType::TypeParam(_)
+        | GoType::List(_)
+        | GoType::Type(_)
+        | GoType::Basic(_)
+        | GoType::Unknown
+        | GoType::Function(_) => (typ.clone(), context),
+        GoType::Declared(_) => todo![],
+        GoType::Pointer(go_type) => todo!(),
+    }
 }
 
 fn infer_types_in_select_statement(select_stmt: &crate::ast::SelectStmt, context: &mut Context) {
@@ -156,7 +171,7 @@ pub mod test {
             ArrayType, BasicLit, Expression, Field, NameType, NamedField, SliceType, StructType,
             Type,
         },
-        type_inference::{Context, GoType, find_use_idents},
+        type_inference::{BasicType, Context, GoType, find_use_idents},
     };
 
     use crate::type_inference::infer_types_for_file;
@@ -179,7 +194,7 @@ pub mod test {
         let mut file_context = context.next_scope().unwrap();
         let mut function_context = file_context.next_scope().unwrap();
         let typ = function_context.get_local_variable("test").unwrap();
-        assert_matches!(typ, GoType::Bool)
+        assert_matches!(typ, GoType::Basic(BasicType::Bool))
     }
 
     #[test]
@@ -188,7 +203,7 @@ pub mod test {
         let mut file_context = context.next_scope().unwrap();
         let mut function_context = file_context.next_scope().unwrap();
         let typ = function_context.get_local_variable("test").unwrap();
-        assert_matches!(typ, GoType::Bool)
+        assert_matches!(typ, GoType::Basic(BasicType::Bool))
     }
 
     #[test]
@@ -198,7 +213,7 @@ pub mod test {
         let mut function_context = file_context.next_scope().unwrap();
         let mut if_context = function_context.next_scope().unwrap();
         let typ = if_context.get_local_variable("test").unwrap();
-        assert_matches!(typ, GoType::Bool)
+        assert_matches!(typ, GoType::Basic(BasicType::Bool))
     }
 
     #[test]
@@ -208,9 +223,9 @@ pub mod test {
         let mut function_context = file_context.next_scope().unwrap();
         let mut init_context = function_context.next_scope().unwrap();
         let typ = init_context.get_local_variable("ok").unwrap();
-        assert_matches!(typ, GoType::Bool);
+        assert_matches!(typ, GoType::Basic(BasicType::Bool));
         let mut if_context = init_context.next_scope().unwrap();
         let typ = if_context.get_local_variable("test").unwrap();
-        assert_matches!(typ, GoType::Bool)
+        assert_matches!(typ, GoType::Basic(BasicType::Bool))
     }
 }
