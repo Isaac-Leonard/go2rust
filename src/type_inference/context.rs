@@ -11,7 +11,8 @@ use super::{GoType, Scope};
 #[derive(Clone)]
 pub struct Context {
     scope: Rc<RefCell<Scope>>,
-    pos: usize,
+    // This is kinda silly but because we're cloning this struct everywhere this is needed for now
+    pos: Rc<RefCell<usize>>,
     parents: Vec<Rc<RefCell<Scope>>>,
 }
 
@@ -19,7 +20,7 @@ impl Context {
     pub fn new(scope: Rc<RefCell<Scope>>) -> Self {
         Self {
             scope,
-            pos: 0,
+            pos: Rc::new(RefCell::new(0)),
             parents: vec![],
         }
     }
@@ -45,7 +46,7 @@ impl Context {
                     Self {
                         scope: scope.clone(),
                         parents: self.parents[i + 1..].to_vec(),
-                        pos: 0,
+                        pos: Rc::new(RefCell::new(0)),
                     },
                 ));
             }
@@ -66,7 +67,7 @@ impl Context {
                     Self {
                         scope: scope.clone(),
                         parents: self.parents[i + 1..].to_vec(),
-                        pos: 0,
+                        pos: Rc::new(RefCell::new(0)),
                     },
                 );
             }
@@ -79,11 +80,16 @@ impl Context {
         let mut parents = self.parents.clone();
         parents.push(self.scope.clone());
         let new_context = Self {
-            scope: self.scope.borrow_mut().sub_scopes.get(self.pos)?.clone(),
-            pos: 0,
+            scope: self
+                .scope
+                .borrow_mut()
+                .sub_scopes
+                .get(*self.pos.borrow())?
+                .clone(),
+            pos: Rc::new(RefCell::new(0)),
             parents,
         };
-        self.pos += 1;
+        *self.pos.borrow_mut() += 1;
 
         Some(new_context)
     }
@@ -124,7 +130,7 @@ impl Context {
                     Self {
                         scope: scope.clone(),
                         parents: self.parents[i + 1..].to_vec(),
-                        pos: 0,
+                        pos: Rc::new(RefCell::new(0)),
                     },
                 ));
             }
@@ -143,7 +149,7 @@ impl Context {
                     Self {
                         scope: scope.clone(),
                         parents: self.parents[i + 1..].to_vec(),
-                        pos: 0,
+                        pos: Rc::new(RefCell::new(0)),
                     },
                 );
             }
