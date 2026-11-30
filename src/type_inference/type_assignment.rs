@@ -47,21 +47,21 @@ fn infer_types_in_block_statement(block: &BlockStmt, mut context: &mut Context) 
 
 fn infer_types_in_stmt(stmt: &Statement, context: &mut Context) {
     match stmt {
-        Statement::Go(go_stmt) => todo!(),
+        Statement::Go(go_stmt) => infer_types_in_call(&go_stmt.call, context),
         Statement::If(if_stmt) => infer_types_in_if_statement(if_stmt, context),
         Statement::For(for_stmt) => todo!(),
-        Statement::Send(send_stmt) => todo!(),
-        Statement::Expr(expr_stmt) => todo!(),
-        Statement::Defer(defer_stmt) => todo!(),
+        Statement::Send(send_stmt) => infer_types_in_expression(&send_stmt.value, context),
+        Statement::Expr(expr_stmt) => infer_types_in_expression(&expr_stmt.expr, context),
+        Statement::Defer(defer_stmt) => infer_types_in_call(&defer_stmt.call, context),
         Statement::Block(block_stmt) => {
             let mut context = context.next_scope().unwrap();
             infer_types_in_block_statement(block_stmt, &mut context)
         }
         Statement::Range(range_stmt) => todo!(),
-        Statement::Label(labeled_stmt) => todo!(),
-        Statement::IncDec(inc_dec_stmt) => todo!(),
+        Statement::Label(labeled_stmt) => infer_types_in_stmt(&labeled_stmt.stmt, context),
+        Statement::IncDec(inc_dec_stmt) => infer_types_in_expression(&inc_dec_stmt.expr, context),
         Statement::Assign(assign_stmt) => todo!(),
-        Statement::Return(return_stmt) => todo!(),
+        Statement::Return(return_stmt) => todo![],
         Statement::Switch(switch_stmt) => todo!(),
         Statement::Select(select_stmt) => todo!(),
         Statement::Declaration(decl_stmt) => match decl_stmt {
@@ -72,6 +72,14 @@ fn infer_types_in_stmt(stmt: &Statement, context: &mut Context) {
         Statement::ShortVarDecl(short_var_decl) => infer_types_for_spec(short_var_decl, context),
         Statement::Empty(_) | Statement::Branch(_) => {}
     }
+}
+
+fn infer_types_in_call(call: &crate::ast::Call, context: &mut Context) {
+    todo!()
+}
+
+fn infer_types_in_expression(expr: &Expression, context: &mut Context) {
+    todo!()
 }
 
 fn infer_types_in_if_statement(if_stmt: &IfStmt, context: &mut Context) {
