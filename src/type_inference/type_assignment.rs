@@ -3,8 +3,8 @@ use std::{cell::RefCell, rc::Rc};
 use gosyn::token::{LitKind, Operator};
 
 use crate::ast::{
-    ArrayType, Field, FieldDecl, IfStmt, NameType, Operation, ParenType, PointerType, SliceType,
-    Type, TypeSpec,
+    ArrayType, DeclStmt, Field, FieldDecl, IfStmt, NameType, Operation, ParenType, PointerType,
+    SliceType, Type, TypeSpec,
 };
 use crate::{
     ast::{
@@ -77,20 +77,28 @@ fn infer_types_in_stmt(stmt: &Statement, context: &mut Context) {
         Statement::Return(return_stmt) => todo!(),
         Statement::Switch(switch_stmt) => todo!(),
         Statement::Select(select_stmt) => todo!(),
-        Statement::Declaration(decl_stmt) => todo!(),
+        Statement::Declaration(decl_stmt) => match decl_stmt {
+            DeclStmt::Type(decl) => {}
+            DeclStmt::Const(decl) => infer_types_for_const_decl(decl, context),
+            DeclStmt::Variable(decl) => infer_types_for_var_decl(decl, context),
+        },
         Statement::ShortVarDecl(short_var_decl) => todo!(),
         Statement::Empty(_) | Statement::Branch(_) => {}
     }
 }
 
 fn infer_types_in_if_statement(if_stmt: &IfStmt, context: &mut Context) {
-    let context = if let Some(init) = if_stmt.init.as_deref() {
+    let mut context = if let Some(init) = if_stmt.init.as_deref() {
         let mut context = context.next_scope().unwrap();
         infer_types_in_stmt(init, &mut context);
         context
     } else {
         context.clone()
     };
+    infer_types_in_block_statement(&if_stmt.body, &mut context);
+    if let Some(else_) = if_stmt.else_.as_deref() {
+        infer_types_in_stmt(else_, &mut context);
+    }
 }
 
 fn infer_types_for_var_decl(decl: &Decl<VarSpec>, context: &mut Context) {
@@ -109,5 +117,43 @@ fn infer_types_for_var_decl(decl: &Decl<VarSpec>, context: &mut Context) {
                 "Cannot yet infer types for functions with multiple return types or type assertions, got declaration {spec:?}"
             ]
         }
+    }
+}
+
+#[cfg(test)]
+pub mod test {
+    use std::{assert_matches, cell::RefCell, rc::Rc};
+
+    use gosyn::{Parser, token::LitKind};
+
+    use crate::{
+        ast::{
+            ArrayType, BasicLit, Expression, Field, NameType, NamedField, SliceType, StructType,
+            Type,
+        },
+        type_inference::{Context, GoType, find_use_idents},
+    };
+
+    use crate::type_inference::infer_types_for_file;
+
+    fn infer_types_for(src: &'static str) -> Context {
+        let mut parser = Parser::from(src);
+        let file = parser
+            .parse_file()
+            .inspect_err(|e| eprintln!("{e:?}"))
+            .unwrap()
+            .into();
+        let scope = Rc::new(RefCell::new(find_use_idents(&file)));
+        infer_types_for_file(&file, scope.clone());
+        Context::new(scope)
+    }
+
+    #[test]
+    fn var_inside_function_is_infered_correctly() {
+        let mut context = infer_types_for("package main\nfunc fun(){var test=true}");
+        let mut file_context = context.next_scope().unwrap();
+        let mut function_context = file_context.next_scope().unwrap();
+        let typ = function_context.get_local_variable("test").unwrap();
+        assert_matches!(typ, GoType::Bool)
     }
 }
