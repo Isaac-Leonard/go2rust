@@ -82,6 +82,7 @@ fn infer_types_in_if_statement(if_stmt: &IfStmt, context: &mut Context) {
     } else {
         context.clone()
     };
+    let mut context = context.next_scope().unwrap();
     infer_types_in_block_statement(&if_stmt.body, &mut context);
     if let Some(else_) = if_stmt.else_.as_deref() {
         infer_types_in_stmt(else_, &mut context);
@@ -152,6 +153,16 @@ pub mod test {
         let mut file_context = context.next_scope().unwrap();
         let mut function_context = file_context.next_scope().unwrap();
         let typ = function_context.get_local_variable("test").unwrap();
+        assert_matches!(typ, GoType::Bool)
+    }
+
+    #[test]
+    fn short_var_decl_inside_if_body_in_function_is_infered_correctly() {
+        let mut context = infer_types_for("package main\nfunc fun(){if true{test:=true}}");
+        let mut file_context = context.next_scope().unwrap();
+        let mut function_context = file_context.next_scope().unwrap();
+        let mut if_context = function_context.next_scope().unwrap();
+        let typ = if_context.get_local_variable("test").unwrap();
         assert_matches!(typ, GoType::Bool)
     }
 }
