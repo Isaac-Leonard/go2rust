@@ -49,7 +49,7 @@ fn infer_types_in_stmt(stmt: &Statement, context: &mut Context) {
     match stmt {
         Statement::Go(go_stmt) => infer_types_in_call(&go_stmt.call, context),
         Statement::If(if_stmt) => infer_types_in_if_statement(if_stmt, context),
-        Statement::For(for_stmt) => todo!(),
+        Statement::For(for_stmt) => infer_types_for_for_statement(for_stmt, context),
         Statement::Send(send_stmt) => infer_types_in_expression(&send_stmt.value, context),
         Statement::Expr(expr_stmt) => infer_types_in_expression(&expr_stmt.expr, context),
         Statement::Defer(defer_stmt) => infer_types_in_call(&defer_stmt.call, context),
@@ -57,7 +57,7 @@ fn infer_types_in_stmt(stmt: &Statement, context: &mut Context) {
             let mut context = context.next_scope().unwrap();
             infer_types_in_block_statement(block_stmt, &mut context)
         }
-        Statement::Range(range_stmt) => todo!(),
+        Statement::Range(range_stmt) => infer_types_in_range_statement(range_stmt, context),
         Statement::Label(labeled_stmt) => infer_types_in_stmt(&labeled_stmt.stmt, context),
         Statement::IncDec(inc_dec_stmt) => infer_types_in_expression(&inc_dec_stmt.expr, context),
         Statement::Assign(assign_stmt) => {
@@ -73,8 +73,8 @@ fn infer_types_in_stmt(stmt: &Statement, context: &mut Context) {
                 infer_types_in_expression(exp, context);
             }
         }
-        Statement::Switch(switch_stmt) => todo!(),
-        Statement::Select(select_stmt) => todo!(),
+        Statement::Switch(switch_stmt) => infer_types_in_switch_statement(switch_stmt, context),
+        Statement::Select(select_stmt) => infer_types_in_select_statement(select_stmt, context),
         Statement::Declaration(decl_stmt) => match decl_stmt {
             DeclStmt::Type(decl) => {}
             DeclStmt::Const(decl) => infer_types_for_decl(decl, context),
@@ -83,6 +83,22 @@ fn infer_types_in_stmt(stmt: &Statement, context: &mut Context) {
         Statement::ShortVarDecl(short_var_decl) => infer_types_for_spec(short_var_decl, context),
         Statement::Empty(_) | Statement::Branch(_) => {}
     }
+}
+
+fn infer_types_in_switch_statement(switch_stmt: &crate::ast::SwitchStmt, context: &mut Context) {
+    todo!()
+}
+
+fn infer_types_in_range_statement(range_stmt: &crate::ast::RangeStmt, context: &mut Context) {
+    todo!()
+}
+
+fn infer_types_in_select_statement(select_stmt: &crate::ast::SelectStmt, context: &mut Context) {
+    todo!()
+}
+
+fn infer_types_for_for_statement(for_stmt: &crate::ast::ForStmt, context: &mut Context) {
+    todo!()
 }
 
 fn infer_types_in_call(call: &crate::ast::Call, context: &mut Context) {
