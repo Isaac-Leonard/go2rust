@@ -59,16 +59,14 @@ impl Scope {
                 "nil",     // Zero value:
             ]
             .into_iter()
-            .map(|s| (s.to_string(), GoType::Unknown))
-            .chain(
-                [
-                    // Constants:
-                    ("true", GoType::Bool),
-                    ("false", GoType::Bool),
-                    ("iota", GoType::Int),
-                ]
-                .map(|(name, typ)| (name.to_string(), typ)),
-            )
+            .map(|s| (s, GoType::Unknown))
+            .chain([
+                // Constants:
+                ("true", GoType::Bool),
+                ("false", GoType::Bool),
+                ("iota", GoType::Int),
+            ])
+            .map(|(name, typ)| (name.to_string(), typ))
             .collect(),
             sub_scopes: vec![],
         }
