@@ -1,0 +1,113 @@
+use std::{cell::RefCell, rc::Rc};
+
+use gosyn::token::{LitKind, Operator};
+
+use crate::ast::{
+    ArrayType, Field, FieldDecl, IfStmt, NameType, Operation, ParenType, PointerType, SliceType,
+    Type, TypeSpec,
+};
+use crate::{
+    ast::{
+        BlockStmt, ConstSpec, Decl, Declaration, Expression, File, FuncDecl, Ident, Statement,
+        VarSpec,
+    },
+    type_inference::{Context, GoType, Scope},
+};
+
+use super::infer_type_for_expression;
+
+pub fn infer_types_for_file(ast: &File, scope: Rc<RefCell<Scope>>) {
+    let mut context = Context::new(scope);
+    let mut context = context.next_scope().unwrap();
+    for decl in &ast.decl {
+        match decl {
+            Declaration::Function(func_decl) => infer_types_for_func_decl(func_decl, &mut context),
+            // I don't believe there's anything to actually do here
+            Declaration::Type(decl) => {}
+            Declaration::Const(decl) => infer_types_for_const_decl(decl, &mut context),
+            Declaration::Variable(decl) => infer_types_for_var_decl(decl, &mut context),
+        }
+    }
+}
+
+fn infer_types_for_const_decl(decl: &Decl<ConstSpec>, context: &mut Context) {
+    for spec in &decl.specs {
+        for (name, value) in spec.name.iter().zip(&spec.values) {
+            if context.get_local_variable(&name.name).unwrap().is_unknown() {
+                context.set_local_variable(
+                    name.name.as_str(),
+                    // TODO Do we need to store context with variable types, I really hope not but I think we might.
+                    infer_type_for_expression(value, context).0,
+                );
+            };
+        }
+    }
+}
+
+fn infer_types_for_func_decl(func_decl: &FuncDecl, context: &mut Context) {
+    // this type_decl should already be correctly added to the program scope so we don't need to do that.
+    let mut context = context.next_scope().unwrap();
+    if let Some(body) = &func_decl.body {
+        infer_types_in_block_statement(body, &mut context);
+    }
+}
+
+fn infer_types_in_block_statement(block: &BlockStmt, mut context: &mut Context) {
+    for stmt in &block.list {
+        infer_types_in_stmt(stmt, context);
+    }
+}
+
+fn infer_types_in_stmt(stmt: &Statement, context: &mut Context) {
+    match stmt {
+        Statement::Go(go_stmt) => todo!(),
+        Statement::If(if_stmt) => infer_types_in_if_statement(if_stmt, context),
+        Statement::For(for_stmt) => todo!(),
+        Statement::Send(send_stmt) => todo!(),
+        Statement::Expr(expr_stmt) => todo!(),
+        Statement::Defer(defer_stmt) => todo!(),
+        Statement::Block(block_stmt) => {
+            let mut context = context.next_scope().unwrap();
+            infer_types_in_block_statement(block_stmt, &mut context)
+        }
+        Statement::Range(range_stmt) => todo!(),
+        Statement::Label(labeled_stmt) => todo!(),
+        Statement::IncDec(inc_dec_stmt) => todo!(),
+        Statement::Assign(assign_stmt) => todo!(),
+        Statement::Return(return_stmt) => todo!(),
+        Statement::Switch(switch_stmt) => todo!(),
+        Statement::Select(select_stmt) => todo!(),
+        Statement::Declaration(decl_stmt) => todo!(),
+        Statement::ShortVarDecl(short_var_decl) => todo!(),
+        Statement::Empty(_) | Statement::Branch(_) => {}
+    }
+}
+
+fn infer_types_in_if_statement(if_stmt: &IfStmt, context: &mut Context) {
+    let context = if let Some(init) = if_stmt.init.as_deref() {
+        let mut context = context.next_scope().unwrap();
+        infer_types_in_stmt(init, &mut context);
+        context
+    } else {
+        context.clone()
+    };
+}
+
+fn infer_types_for_var_decl(decl: &Decl<VarSpec>, context: &mut Context) {
+    for spec in &decl.specs {
+        if spec.name.len() == spec.values.len() {
+            for (name, value) in spec.name.iter().zip(&spec.values) {
+                if context.get_local_variable(&name.name).unwrap().is_unknown() {
+                    context.set_local_variable(
+                        name.as_str(),
+                        infer_type_for_expression(value, context).0,
+                    );
+                };
+            }
+        } else {
+            todo![
+                "Cannot yet infer types for functions with multiple return types or type assertions, got declaration {spec:?}"
+            ]
+        }
+    }
+}
