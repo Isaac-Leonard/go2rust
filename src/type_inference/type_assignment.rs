@@ -69,7 +69,7 @@ fn infer_types_in_stmt(stmt: &Statement, context: &mut Context) {
             DeclStmt::Const(decl) => infer_types_for_decl(decl, context),
             DeclStmt::Variable(decl) => infer_types_for_decl(decl, context),
         },
-        Statement::ShortVarDecl(short_var_decl) => todo![],
+        Statement::ShortVarDecl(short_var_decl) => infer_types_for_spec(short_var_decl, context),
         Statement::Empty(_) | Statement::Branch(_) => {}
     }
 }
@@ -90,20 +90,22 @@ fn infer_types_in_if_statement(if_stmt: &IfStmt, context: &mut Context) {
 
 fn infer_types_for_decl<S: Spec + Debug>(decl: &Decl<S>, context: &mut Context) {
     for spec in &decl.specs {
-        if spec.names().len() == spec.values().len() {
-            for (name, value) in spec.names().iter().zip(spec.values()) {
-                if context.get_local_variable(&name.name).unwrap().is_unknown() {
-                    context.set_local_variable(
-                        name.as_str(),
-                        infer_type_for_expression(value, context).0,
-                    );
-                };
-            }
-        } else {
-            todo![
-                "Cannot yet infer types for functions with multiple return types or type assertions, got declaration {spec:?}"
-            ]
+        infer_types_for_spec(spec, context);
+    }
+}
+
+fn infer_types_for_spec<S: Spec + Debug>(spec: &S, context: &mut Context) {
+    if spec.names().len() == spec.values().len() {
+        for (name, value) in spec.names().iter().zip(spec.values()) {
+            if context.get_local_variable(&name.name).unwrap().is_unknown() {
+                context
+                    .set_local_variable(name.as_str(), infer_type_for_expression(value, context).0);
+            };
         }
+    } else {
+        todo![
+            "Cannot yet infer types for functions with multiple return types or type assertions, got declaration {spec:?}"
+        ]
     }
 }
 
@@ -138,6 +140,15 @@ pub mod test {
     #[test]
     fn var_inside_function_is_infered_correctly() {
         let mut context = infer_types_for("package main\nfunc fun(){var test=true}");
+        let mut file_context = context.next_scope().unwrap();
+        let mut function_context = file_context.next_scope().unwrap();
+        let typ = function_context.get_local_variable("test").unwrap();
+        assert_matches!(typ, GoType::Bool)
+    }
+
+    #[test]
+    fn short_var_decl_inside_function_is_infered_correctly() {
+        let mut context = infer_types_for("package main\nfunc fun(){test:=true}");
         let mut file_context = context.next_scope().unwrap();
         let mut function_context = file_context.next_scope().unwrap();
         let typ = function_context.get_local_variable("test").unwrap();
