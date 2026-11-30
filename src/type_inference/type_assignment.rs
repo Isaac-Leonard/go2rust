@@ -60,8 +60,19 @@ fn infer_types_in_stmt(stmt: &Statement, context: &mut Context) {
         Statement::Range(range_stmt) => todo!(),
         Statement::Label(labeled_stmt) => infer_types_in_stmt(&labeled_stmt.stmt, context),
         Statement::IncDec(inc_dec_stmt) => infer_types_in_expression(&inc_dec_stmt.expr, context),
-        Statement::Assign(assign_stmt) => todo!(),
-        Statement::Return(return_stmt) => todo![],
+        Statement::Assign(assign_stmt) => {
+            for exp in &assign_stmt.left {
+                infer_types_in_expression(exp, context);
+            }
+            for exp in &assign_stmt.right {
+                infer_types_in_expression(exp, context);
+            }
+        }
+        Statement::Return(return_stmt) => {
+            for exp in &return_stmt.ret {
+                infer_types_in_expression(exp, context);
+            }
+        }
         Statement::Switch(switch_stmt) => todo!(),
         Statement::Select(select_stmt) => todo!(),
         Statement::Declaration(decl_stmt) => match decl_stmt {
