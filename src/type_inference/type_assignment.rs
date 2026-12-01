@@ -158,7 +158,17 @@ fn infer_types_in_select_statement(select_stmt: &crate::ast::SelectStmt, context
 }
 
 fn infer_types_for_for_statement(for_stmt: &crate::ast::ForStmt, context: &mut Context) {
-    todo!()
+    let mut context = context.next_scope().unwrap();
+    if let Some(init) = for_stmt.init.as_deref() {
+        infer_types_in_stmt(init, &mut context);
+    }
+    if let Some(cond) = for_stmt.cond.as_deref() {
+        infer_types_in_stmt(cond, &mut context);
+    }
+    if let Some(post) = for_stmt.post.as_deref() {
+        infer_types_in_stmt(post, &mut context);
+    }
+    infer_types_in_block_statement(&for_stmt.body, &mut context);
 }
 
 fn infer_types_in_call(call: &crate::ast::Call, context: &mut Context) {
@@ -352,6 +362,16 @@ pub mod test {
     #[test]
     fn single_decl_inside_range_statement_for_integer_in_function_is_infered_as_correctly() {
         let mut context = infer_types_for("package main\nfunc fun(){for i := range 5{}}");
+        let mut file_context = context.next_scope().unwrap();
+        let mut function_context = file_context.next_scope().unwrap();
+        let mut for_context = function_context.next_scope().unwrap();
+        let i_type = for_context.get_local_variable("i").unwrap();
+        assert_matches!(i_type, GoType::Basic(BasicType::Int));
+    }
+
+    #[test]
+    fn init_in_full_for_statement_is_infered() {
+        let mut context = infer_types_for("package main\nfunc fun(){for i := 0;i<10;i++{}}");
         let mut file_context = context.next_scope().unwrap();
         let mut function_context = file_context.next_scope().unwrap();
         let mut for_context = function_context.next_scope().unwrap();
