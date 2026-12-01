@@ -228,7 +228,7 @@ fn add_variable_decl_to_scope(decl: &crate::ast::Decl<crate::ast::VarSpec>, scop
         };
 
         for name in &variables.name {
-            scope.set_variable(name.name.clone(), GoType::Unknown);
+            scope.set_variable(name.name.clone(), typ.clone());
         }
 
         for value in &variables.values {
