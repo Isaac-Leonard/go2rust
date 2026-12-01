@@ -4,8 +4,8 @@ use std::{cell::RefCell, rc::Rc};
 use gosyn::token::{LitKind, Operator};
 
 use crate::ast::{
-    ArrayType, DeclStmt, Element, Field, FieldDecl, IfStmt, KeyedElement, NameType, Operation,
-    ParenType, PointerType, RangeStmt, SliceType, Spec, Type, TypeSpec,
+    ArrayType, DeclStmt, Element, Field, FieldDecl, FuncLit, IfStmt, KeyedElement, NameType,
+    Operation, ParenType, PointerType, RangeStmt, SliceType, Spec, Type, TypeSpec,
 };
 use crate::{
     ast::{
@@ -254,12 +254,32 @@ fn infer_types_in_element(val: &Element, context: &mut Context) {
     }
 }
 
-fn infer_types_in_func_lit(func_lit: &crate::ast::FuncLit, context: &mut Context) {
-    todo!()
+fn infer_types_in_func_lit(func_lit: &FuncLit, context: &mut Context) {
+    // I don't think we can have type parameters here and all argument and result types are named so we should just be good to infer the types in the function body like a normal statement.
+    let mut context = context.next_scope().unwrap();
+    infer_types_in_block_statement(&func_lit.body, &mut context)
 }
 
 fn infer_types_in_type(typ: &Type, context: &mut Context) {
-    todo!()
+    match typ {
+        Type::Interface(interface_type) => todo!(),
+        Type::Instantiated(instantiated_type) => todo!(),
+        Type::Map(map_type) => {
+            infer_types_in_type(&map_type.key, context);
+            infer_types_in_type(&map_type.val, context);
+        }
+        Type::Array(array_type) => {
+            infer_types_in_expression(&array_type.len, context);
+            infer_types_in_type(&array_type.typ, context);
+        }
+        Type::Slice(slice_type) => infer_types_in_type(&slice_type.typ, context),
+        Type::Function(func_type) => todo!(),
+        Type::Struct(struct_type) => todo!(),
+        Type::Channel(channel_type) => infer_types_in_type(&channel_type.typ, context),
+        Type::Pointer(pointer_type) => infer_types_in_type(&pointer_type.typ, context),
+        Type::Paren(paren_type) => infer_types_in_type(&paren_type.typ, context),
+        Type::Name(name_type) => {}
+    }
 }
 
 fn infer_types_in_if_statement(if_stmt: &IfStmt, context: &mut Context) {
@@ -290,6 +310,7 @@ fn infer_types_for_spec<S: Spec + Debug>(spec: &S, context: &mut Context) {
                 context
                     .set_local_variable(name.as_str(), infer_type_for_expression(value, context).0);
             };
+            infer_types_in_expression(value, context);
         }
     } else {
         todo![
@@ -460,5 +481,16 @@ pub mod test {
         let mut for_context = function_context.next_scope().unwrap();
         let i_type = for_context.get_local_variable("i").unwrap();
         assert_matches!(i_type, GoType::Basic(BasicType::Int));
+    }
+
+    #[test]
+    fn variable_in_function_literal_in_function_is_infered() {
+        let mut context =
+            infer_types_for("package main\nfunc fun(){var inner_fun=func(){test:=4}}");
+        let mut file_context = context.next_scope().unwrap();
+        let mut function_context = file_context.next_scope().unwrap();
+        let mut inner_function_context = function_context.next_scope().unwrap();
+        let typ = inner_function_context.get_local_variable("test").unwrap();
+        assert_matches!(typ, GoType::Basic(BasicType::Int));
     }
 }
