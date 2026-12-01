@@ -5,9 +5,10 @@ use gosyn::token::Operator;
 
 use crate::{
     ast::{
-        ArrayType, BlockStmt, Decl, DeclStmt, Declaration, Element, Expression, Field, File,
-        FuncDecl, FuncLit, FuncType, IfStmt, InterfaceElem, KeyedElement, NameType, ParenType,
-        PointerType, RangeStmt, SliceType, Spec, Statement, Type, TypeSpec, TypeTerm,
+        ArrayType, BlockStmt, Decl, DeclStmt, Declaration, Element, ExprSwitchStmt, Expression,
+        Field, File, FuncDecl, FuncLit, FuncType, IfStmt, InterfaceElem, KeyedElement, NameType,
+        ParenType, PointerType, RangeStmt, SliceType, Spec, Statement, SwitchStmt, Type, TypeSpec,
+        TypeSwitchStmt, TypeTerm,
     },
     type_inference::{Context, GoType, Scope},
 };
@@ -92,8 +93,61 @@ fn infer_types_in_type_decl(decl: &Decl<TypeSpec>, context: &mut Context) {
     }
 }
 
-fn infer_types_in_switch_statement(switch_stmt: &crate::ast::SwitchStmt, context: &mut Context) {
-    todo!()
+fn infer_types_in_switch_statement(switch_stmt: &SwitchStmt, context: &mut Context) {
+    match switch_stmt {
+        SwitchStmt::Expr(expr_switch_stmt) => {
+            infer_types_in_expr_switch_statement(expr_switch_stmt, context)
+        }
+        SwitchStmt::Type(type_switch_stmt) => {
+            infer_types_in_type_switch_statement(type_switch_stmt, context)
+        }
+    }
+}
+
+fn infer_types_in_expr_switch_statement(switch_stmt: &ExprSwitchStmt, context: &mut Context) {
+    let mut context = if let Some(init) = switch_stmt.init.as_deref() {
+        let mut context = context.next_scope().unwrap();
+        infer_types_in_stmt(init, &mut context);
+        context
+    } else {
+        context.clone()
+    };
+    if let Some(tag) = &switch_stmt.tag {
+        infer_types_in_expression(tag, &mut context)
+    }
+
+    for clause in &switch_stmt.block.body {
+        let mut context = context.next_scope().unwrap();
+        for exp in &clause.list {
+            infer_types_in_expression(exp, &mut context);
+        }
+        for stmt in &clause.body {
+            infer_types_in_stmt(stmt, &mut context);
+        }
+    }
+}
+
+fn infer_types_in_type_switch_statement(switch_stmt: &TypeSwitchStmt, context: &mut Context) {
+    let mut context = if let Some(init) = switch_stmt.init.as_deref() {
+        let mut context = context.next_scope().unwrap();
+        infer_types_in_stmt(init, &mut context);
+        context
+    } else {
+        context.clone()
+    };
+    if let Some(tag) = switch_stmt.tag.as_deref() {
+        infer_types_in_stmt(tag, &mut context)
+    }
+
+    for clause in &switch_stmt.block.body {
+        let mut context = context.next_scope().unwrap();
+        for typ in &clause.list {
+            infer_types_in_type(typ, &mut context);
+        }
+        for stmt in &clause.body {
+            infer_types_in_stmt(stmt, &mut context);
+        }
+    }
 }
 
 fn infer_types_in_range_statement(range_stmt: &RangeStmt, context: &mut Context) {
