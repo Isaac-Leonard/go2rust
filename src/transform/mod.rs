@@ -26,11 +26,11 @@ pub fn convert_ast(file: File, context: &mut Context) -> Result<String, String> 
 
 fn convert_import(import: &Import, _context: &mut Context) -> Result<String, String> {
     let name = (import.name.as_ref().map(|i| i.name.as_str()))
-        .or_else(|| import.path.value.split('/').last());
+        .or_else(|| import.path.value.split('/').next_back());
     if let Some(name) = name {
-        return Ok(format!("use {name}::*;"));
+        Ok(format!("use {name}::*;"))
     } else {
-        return Err(format!("Not a valid package {}", import.path.value));
+        Err(format!("Not a valid package {}", import.path.value))
     }
 }
 
@@ -59,7 +59,7 @@ pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -
             let WithExtraTypeDecls {
                 typ,
                 extras: const_extras,
-            } = convert_unnamed_type(&typ, context);
+            } = convert_unnamed_type(typ, context);
             extras.extend(const_extras);
             format!(": {typ}")
         } else {
@@ -93,7 +93,7 @@ pub fn convert_variable_decl(var_decl: &Decl<VarSpec>, context: &mut Context) ->
             let WithExtraTypeDecls {
                 typ,
                 extras: var_extras,
-            } = convert_unnamed_type(&typ, context);
+            } = convert_unnamed_type(typ, context);
             extras.extend(var_extras);
             format!(": {typ}")
         } else {
@@ -207,7 +207,7 @@ pub fn convert_function_signature(
         let name = &recv[0].identifiers.first();
         match name {
             None => params.insert(0, "&self".to_string()),
-            Some(name) => params.insert(0, format!("{ }:&mut Self", &name.name)),
+            Some(name) => params.insert(0, format!("{ }:&mut Self", name.name)),
         }
     }
     let params = params.join(", ");
@@ -258,7 +258,7 @@ mod tests {
             .parse_file()
             .inspect_err(|e| eprintln!("{e:?}"))
             .unwrap();
-        let mut scope = Scope::new_universe();
+        let scope = Scope::new_universe();
         let res =
             convert_ast(file.into(), &mut Context::new(Rc::new(RefCell::new(scope)))).unwrap();
         assert_eq!(res, rust);

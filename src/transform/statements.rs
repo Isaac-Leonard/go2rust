@@ -113,7 +113,7 @@ pub fn convert_stmt(stmt: &Statement, context: &mut Context) -> String {
         Statement::For(for_stmt) => convert_for_stmt(for_stmt, context),
         Statement::Range(range_stmt) => convert_range_stmt(range_stmt, context),
         Statement::Empty(_) => "{}".to_string(),
-        Statement::Branch(branch) => convert_branch_stmt(branch, context),
+        Statement::Branch(branch) => convert_branch_stmt(branch),
         Statement::Switch(SwitchStmt::Expr(expr_switch)) => {
             convert_expr_switch_stmt(expr_switch, context)
         }
@@ -218,7 +218,7 @@ fn convert_range_stmt(range_stmt: &RangeStmt, context: &mut Context) -> String {
     format!("for {decl} in {expr} {body}")
 }
 
-fn convert_branch_stmt(branch: &BranchStmt, context: &mut Context) -> String {
+fn convert_branch_stmt(branch: &BranchStmt) -> String {
     let label = branch
         .ident
         .as_ref()

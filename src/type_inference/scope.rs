@@ -89,7 +89,7 @@ impl Scope {
     }
 
     // TODO Make this not take a new scope and just return one
-    pub fn add_sub_scope(&mut self, sub_scope: Scope) -> RefMut<Scope> {
+    pub fn add_sub_scope(&mut self, sub_scope: Scope) -> RefMut<'_, Scope> {
         let sub_scope = Rc::new(RefCell::new(sub_scope));
         self.sub_scopes.push_mut(sub_scope.clone()).borrow_mut()
     }

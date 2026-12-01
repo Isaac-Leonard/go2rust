@@ -25,11 +25,11 @@ impl Context {
         }
     }
 
-    fn get_current_scope_mut(&mut self) -> RefMut<Scope> {
+    fn get_current_scope_mut(&mut self) -> RefMut<'_, Scope> {
         self.scope.borrow_mut()
     }
 
-    fn get_current_scope(&self) -> Ref<Scope> {
+    fn get_current_scope(&self) -> Ref<'_, Scope> {
         self.scope.borrow()
     }
 

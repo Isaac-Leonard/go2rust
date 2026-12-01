@@ -1,9 +1,3 @@
-use std::{
-    cell::{Ref, RefCell, RefMut},
-    collections::HashMap,
-    rc::Rc,
-};
-
 use gosyn::token::Operator;
 
 use crate::{
@@ -75,15 +69,15 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
         Statement::For(for_stmt) => {
             let mut scope = scope.add_sub_scope(Scope::default());
             if let Some(init) = for_stmt.init.as_deref() {
-                find_idents_in_statement(init, &mut *scope)
+                find_idents_in_statement(init, &mut scope)
             }
             if let Some(cond) = for_stmt.cond.as_deref() {
-                find_idents_in_statement(cond, &mut *scope)
+                find_idents_in_statement(cond, &mut scope)
             }
             if let Some(post) = for_stmt.post.as_deref() {
-                find_idents_in_statement(post, &mut *scope)
+                find_idents_in_statement(post, &mut scope)
             }
-            find_idents_in_block(&for_stmt.body, &mut *scope);
+            find_idents_in_block(&for_stmt.body, &mut scope);
         }
         Statement::Send(send_stmt) => {
             scope.add_sub_scopes(find_idents_in_expression(&send_stmt.value))
@@ -129,7 +123,7 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
                     find_idents_in_expression(value);
                 }
             }
-            find_idents_in_block(&range_stmt.body, &mut *scope);
+            find_idents_in_block(&range_stmt.body, &mut scope);
         }
         Statement::Label(labeled_stmt) => {
             // a labeled statement does not need a new scope unless it's an if or for statement or something in which case a new scope will be made for that statement specificly.
@@ -470,10 +464,8 @@ pub mod test {
 
     use crate::{
         ast::{NameType, Type},
-        type_inference::{GoType, find_use_idents},
+        type_inference::{GoType, Scope, find_use_idents},
     };
-
-    use crate::type_inference::Scope;
 
     fn get_scope_for(src: &'static str) -> Scope {
         let mut parser = Parser::from(src);

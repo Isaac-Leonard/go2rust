@@ -100,7 +100,7 @@ fn infer_types_in_range_statement(range_stmt: &RangeStmt, context: &mut Context)
     let mut context = context.next_scope().unwrap();
     if range_stmt.op == Some(Operator::Define) {
         let (range_type, range_context) = infer_type_for_expression(&range_stmt.expr, &context);
-        let (range_type, range_context) = resolve_to_base_type(range_type, range_context);
+        let (range_type, _) = resolve_to_base_type(range_type, range_context);
         // We duplicate the type for range expression types that can only have one iterator and trust that only one iteration variable is present.
         let (key, value) = match range_type {
             GoType::Basic(BasicType::Int) => (GoType::int(), GoType::int()),
