@@ -83,7 +83,7 @@ fn infer_types_in_stmt(stmt: &Statement, context: &mut Context) {
 
 fn infer_types_in_type_decl(decl: &Decl<TypeSpec>, context: &mut Context) {
     for spec in &decl.specs {
-        let mut context = if spec.params.is_empty() {
+        let mut context = if !spec.params.is_empty() {
             context.next_scope().unwrap()
         } else {
             context.clone()
