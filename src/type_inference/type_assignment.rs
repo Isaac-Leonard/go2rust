@@ -4,8 +4,9 @@ use std::{cell::RefCell, rc::Rc};
 use gosyn::token::{LitKind, Operator};
 
 use crate::ast::{
-    ArrayType, DeclStmt, Element, Field, FieldDecl, FuncLit, IfStmt, KeyedElement, NameType,
-    Operation, ParenType, PointerType, RangeStmt, SliceType, Spec, Type, TypeSpec,
+    ArrayType, DeclStmt, Element, Field, FieldDecl, FuncLit, FuncType, IfStmt, InterfaceElem,
+    KeyedElement, NameType, Operation, ParenType, PointerType, RangeStmt, SliceType, Spec, Type,
+    TypeSpec, TypeTerm,
 };
 use crate::{
     ast::{
@@ -23,8 +24,16 @@ pub fn infer_types_for_file(ast: &File, scope: Rc<RefCell<Scope>>) {
     for decl in &ast.decl {
         match decl {
             Declaration::Function(func_decl) => infer_types_for_func_decl(func_decl, &mut context),
-            // I don't believe there's anything to actually do here
-            Declaration::Type(decl) => {}
+            Declaration::Type(decl) => {
+                for spec in &decl.specs {
+                    let mut context = if spec.params.len() > 0 {
+                        context.next_scope().unwrap()
+                    } else {
+                        context.clone()
+                    };
+                    infer_types_in_type(&spec.typ, &mut context);
+                }
+            }
             Declaration::Const(decl) => infer_types_for_decl(decl, &mut context),
             Declaration::Variable(decl) => infer_types_for_decl(decl, &mut context),
         }
@@ -262,8 +271,23 @@ fn infer_types_in_func_lit(func_lit: &FuncLit, context: &mut Context) {
 
 fn infer_types_in_type(typ: &Type, context: &mut Context) {
     match typ {
-        Type::Interface(interface_type) => todo!(),
-        Type::Instantiated(instantiated_type) => todo!(),
+        Type::Interface(interface_type) => {
+            for element in &interface_type.elements {
+                match element {
+                    InterfaceElem::Method(method_elem) => {
+                        infer_types_in_function_type(&method_elem.typ, context)
+                    }
+                    InterfaceElem::Type(type_elem) => {
+                        infer_types_in_type_constraint(type_elem, context)
+                    }
+                }
+            }
+        }
+        Type::Instantiated(instantiated_type) => {
+            for argument in &instantiated_type.arguments {
+                infer_types_in_type(argument, context);
+            }
+        }
         Type::Map(map_type) => {
             infer_types_in_type(&map_type.key, context);
             infer_types_in_type(&map_type.val, context);
@@ -273,12 +297,49 @@ fn infer_types_in_type(typ: &Type, context: &mut Context) {
             infer_types_in_type(&array_type.typ, context);
         }
         Type::Slice(slice_type) => infer_types_in_type(&slice_type.typ, context),
-        Type::Function(func_type) => todo!(),
-        Type::Struct(struct_type) => todo!(),
+        Type::Function(func_type) => infer_types_in_function_type(func_type, context),
+        Type::Struct(struct_type) => {
+            for field in &struct_type.fields {
+                match &field.field {
+                    Field::Named(named_field) => infer_types_in_type(&named_field.typ, context),
+                    Field::Embedded(embedded_field) => {
+                        for argument in &embedded_field.type_args {
+                            infer_types_in_type(argument, context);
+                        }
+                    }
+                }
+            }
+        }
         Type::Channel(channel_type) => infer_types_in_type(&channel_type.typ, context),
         Type::Pointer(pointer_type) => infer_types_in_type(&pointer_type.typ, context),
         Type::Paren(paren_type) => infer_types_in_type(&paren_type.typ, context),
         Type::Name(name_type) => {}
+    }
+}
+
+fn infer_types_in_function_type(func: &FuncType, context: &mut Context) {
+    let mut context = context.next_scope().unwrap();
+    for type_param in &func.typ_params {
+        infer_types_in_type_constraint(&type_param.constraint, &mut context);
+    }
+
+    for param in &func.params {
+        infer_types_in_type(&param.typ, &mut context);
+    }
+
+    for param in &func.result {
+        infer_types_in_type(&param.typ, &mut context);
+    }
+}
+
+fn infer_types_in_type_constraint(constraint: &crate::ast::TypeElem, context: &mut Context) {
+    for term in &constraint.types {
+        match term {
+            TypeTerm::Type(typ) => infer_types_in_type(typ, context),
+            TypeTerm::UnderLyingType(under_lying_type) => {
+                infer_types_in_type(&under_lying_type.typ, context)
+            }
+        }
     }
 }
 
