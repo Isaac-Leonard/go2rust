@@ -4,8 +4,8 @@ use std::{cell::RefCell, rc::Rc};
 use gosyn::token::{LitKind, Operator};
 
 use crate::ast::{
-    ArrayType, DeclStmt, Field, FieldDecl, IfStmt, NameType, Operation, ParenType, PointerType,
-    RangeStmt, SliceType, Spec, Type, TypeSpec,
+    ArrayType, DeclStmt, Element, Field, FieldDecl, IfStmt, KeyedElement, NameType, Operation,
+    ParenType, PointerType, RangeStmt, SliceType, Spec, Type, TypeSpec,
 };
 use crate::{
     ast::{
@@ -218,7 +218,10 @@ fn infer_types_in_expression(expr: &Expression, context: &mut Context) {
                 infer_types_in_type(typ, context);
             };
         }
-        Expression::CompositeLit(composite_lit) => todo!(),
+        Expression::CompositeLit(composite_lit) => {
+            infer_types_in_expression(&composite_lit.typ, context);
+            infer_types_in_literal_value(&composite_lit.val, context);
+        }
         Expression::List(expressions) => {
             for exp in expressions {
                 infer_types_in_expression(exp, context)
@@ -232,6 +235,22 @@ fn infer_types_in_expression(expr: &Expression, context: &mut Context) {
         }
         Expression::Type(typ) => infer_types_in_type(typ, context),
         Expression::BasicLit(_) | Expression::Ident(_) | Expression::Range(_) => todo!(),
+    }
+}
+
+fn infer_types_in_literal_value(val: &crate::ast::LiteralValue, context: &mut Context) {
+    for KeyedElement { key, val } in &val.values {
+        if let Some(key) = key {
+            infer_types_in_element(key, context);
+        }
+        infer_types_in_element(val, context);
+    }
+}
+
+fn infer_types_in_element(val: &Element, context: &mut Context) {
+    match val {
+        Element::Expr(expression) => infer_types_in_expression(expression, context),
+        Element::LitValue(literal_value) => infer_types_in_literal_value(literal_value, context),
     }
 }
 
