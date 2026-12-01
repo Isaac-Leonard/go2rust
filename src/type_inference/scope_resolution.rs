@@ -274,7 +274,7 @@ fn find_idents_in_expression(exp: &Expression) -> Vec<Scope> {
         Expression::Operation(op) => {
             let left = find_idents_in_expression(&op.x);
             if let Some(right) = &op.y {
-                let right = find_idents_in_expression(&right);
+                let right = find_idents_in_expression(right);
                 left.concat(right)
             } else {
                 left
@@ -291,16 +291,14 @@ fn find_idents_in_expression(exp: &Expression) -> Vec<Scope> {
         Expression::IndexList(index_list) => {
             let mut idents = find_idents_in_expression(&index_list.left);
             for index in &index_list.indices {
-                idents.extend(find_idents_in_expression(&index));
+                idents.extend(find_idents_in_expression(index));
             }
             idents
         }
         Expression::Slice(slice) => {
             let mut idents = find_idents_in_expression(&slice.left);
-            for index in &slice.index {
-                if let Some(index) = index {
-                    idents.extend(find_idents_in_expression(&index));
-                }
+            for index in slice.index.iter().flatten() {
+                idents.extend(find_idents_in_expression(index));
             }
             idents
         }

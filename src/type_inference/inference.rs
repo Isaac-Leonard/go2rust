@@ -1,24 +1,18 @@
-use std::{cell::RefCell, rc::Rc};
-
 use gosyn::token::{LitKind, Operator};
 
-use crate::ast::{
-    ArrayType, Field, FieldDecl, NameType, Operation, ParenType, PointerType, SliceType, Type,
-    TypeSpec,
-};
 use crate::{
     ast::{
-        BlockStmt, ConstSpec, Decl, Declaration, Expression, File, FuncDecl, Ident, Statement,
-        VarSpec,
+        ArrayType, Expression, Field, FieldDecl, NameType, Operation, ParenType, PointerType,
+        SliceType, Type,
     },
-    type_inference::{Context, GoType, Scope},
+    type_inference::{Context, GoType},
 };
 
 use super::BasicType;
 
 pub fn infer_type_for_expression(expr: &Expression, context: &Context) -> (GoType, Context) {
     match expr {
-        Expression::Star(expr) => infer_type_for_expression(&*expr.right, context),
+        Expression::Star(expr) => infer_type_for_expression(&expr.right, context),
         Expression::Call(call) => {
             let (func_type, context) = infer_type_for_expression(&call.func, context);
             match func_type {
@@ -28,14 +22,14 @@ pub fn infer_type_for_expression(expr: &Expression, context: &Context) -> (GoTyp
                         .iter()
                         .flat_map(|param| {
                             let typ = param.typ.clone();
-                            if param.identifiers.len() == 0 {
+                            if param.identifiers.is_empty() {
                                 vec![typ]
                             } else {
                                 param.identifiers.iter().map(|_| typ.clone()).collect()
                             }
                         })
                         .collect::<Vec<_>>();
-                    let typ = if result.len() == 0 {
+                    let typ = if result.is_empty() {
                         unreachable![
                             "Attempted to infer type of call to function with no return type"
                         ]
@@ -105,7 +99,7 @@ pub fn infer_type_for_expression(expr: &Expression, context: &Context) -> (GoTyp
         Expression::Range(range_expr) => unreachable!(
             "Rang expressions should be captured in range statements and should not exist at this point in the program, got: {range_expr:?}"
         ),
-        Expression::Paren(expr) => infer_type_for_expression(&*expr.expr, context),
+        Expression::Paren(expr) => infer_type_for_expression(&expr.expr, context),
         Expression::TypeAssert(type_assertion) => todo!(),
         Expression::CompositeLit(composite_lit) => match &*composite_lit.typ {
             Expression::Type(typ) => (GoType::Declared(typ.clone()), context.clone()),
@@ -217,14 +211,9 @@ mod test {
     use gosyn::{Parser, token::LitKind};
 
     use crate::{
-        ast::{
-            ArrayType, BasicLit, Expression, Field, NameType, NamedField, SliceType, StructType,
-            Type,
-        },
-        type_inference::{BasicType, Context, GoType, find_use_idents},
+        ast::{ArrayType, BasicLit, Expression, NameType, SliceType, Type},
+        type_inference::{BasicType, Context, GoType, find_use_idents, infer_types_for_file},
     };
-
-    use crate::type_inference::infer_types_for_file;
 
     fn infer_types_for(src: &'static str) -> Context {
         let mut parser = Parser::from(src);
