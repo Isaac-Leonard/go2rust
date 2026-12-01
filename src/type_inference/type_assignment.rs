@@ -7,8 +7,8 @@ use crate::{
     ast::{
         ArrayType, BlockStmt, Decl, DeclStmt, Declaration, Element, ExprSwitchStmt, Expression,
         Field, File, FuncDecl, FuncLit, FuncType, IfStmt, InterfaceElem, KeyedElement, NameType,
-        ParenType, PointerType, RangeStmt, SliceType, Spec, Statement, SwitchStmt, Type, TypeSpec,
-        TypeSwitchStmt, TypeTerm,
+        ParenType, PointerType, RangeStmt, SelectStmt, SliceType, Spec, Statement, SwitchStmt,
+        Type, TypeSpec, TypeSwitchStmt, TypeTerm,
     },
     type_inference::{Context, GoType, Scope},
 };
@@ -214,8 +214,16 @@ fn resolve_base_type_2(typ: Type, context: Context) -> (GoType, Context) {
     }
 }
 
-fn infer_types_in_select_statement(select_stmt: &crate::ast::SelectStmt, context: &mut Context) {
-    todo!()
+fn infer_types_in_select_statement(select_stmt: &SelectStmt, context: &mut Context) {
+    for clause in &select_stmt.body.body {
+        let mut context = context.next_scope().unwrap();
+        for stmt in &clause.body {
+            infer_types_in_stmt(stmt, &mut context);
+        }
+        for comm in &clause.comm {
+            infer_types_in_stmt(comm, &mut context);
+        }
+    }
 }
 
 fn infer_types_for_for_statement(for_stmt: &crate::ast::ForStmt, context: &mut Context) {
