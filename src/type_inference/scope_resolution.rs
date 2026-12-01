@@ -139,7 +139,12 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
             scope.add_sub_scopes(find_idents_in_expression(&inc_dec_stmt.expr))
         }
         Statement::Assign(assign_stmt) => {
-            assign_stmt.op;
+            for exp in &assign_stmt.left {
+                scope.add_sub_scopes(find_idents_in_expression(exp));
+            }
+            for exp in &assign_stmt.right {
+                scope.add_sub_scopes(find_idents_in_expression(exp));
+            }
         }
         Statement::Return(return_stmt) => {
             for ret in &return_stmt.ret {
@@ -149,7 +154,7 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
         Statement::Switch(SwitchStmt::Expr(switch)) => {
             let mut scope = scope.add_sub_scope(Scope::default());
             if let Some(init) = switch.init.as_deref() {
-                find_idents_in_statement(init, &mut *scope);
+                find_idents_in_statement(init, &mut scope);
             }
             if let Some(tag) = &switch.tag {
                 scope.add_sub_scopes(find_idents_in_expression(tag));
@@ -168,11 +173,11 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
         Statement::Switch(SwitchStmt::Type(switch)) => {
             let mut scope = scope.add_sub_scope(Scope::default());
             if let Some(init) = switch.init.as_deref() {
-                find_idents_in_statement(init, &mut *scope);
+                find_idents_in_statement(init, &mut scope);
             }
             if let Some(tag) = switch.tag.as_deref() {
                 // TODO This should probably be analysed properly to put a possible tag variable into each clause scope as outlined by the Go Language specification however this is good enough for now.
-                find_idents_in_statement(tag, &mut *scope);
+                find_idents_in_statement(tag, &mut scope);
             }
             for clause in &switch.block.body {
                 for typ in &clause.list {
@@ -191,10 +196,10 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
                 // TODO Look if we need to analyse the comm expression to create sub scopes in the main scope or the clause scope.
                 // This should be good for now and is how I believe it should behave.
                 if let Some(comm) = clause.comm.as_deref() {
-                    find_idents_in_statement(comm, &mut *scope);
+                    find_idents_in_statement(comm, &mut scope);
                 }
                 for stmt in &clause.body {
-                    find_idents_in_statement(stmt, &mut *scope);
+                    find_idents_in_statement(stmt, &mut scope);
                 }
             }
         }
@@ -1516,6 +1521,106 @@ pub mod test {
             scope.sub_scopes[0].borrow().sub_scopes[0]
                 .borrow()
                 .sub_scopes[0]
+                .borrow()
+                .sub_scopes
+                .len(),
+            0
+        );
+    }
+
+    #[test]
+    fn file_with_function_with_function_literal_assigned_after_declaration() {
+        let scope = get_scope_for(
+            "package main\nfunc test(){\nfun := func(name string) int{return name}\nfun=func(title string)int{3}}",
+        );
+        assert_eq!(scope.sub_scopes.len(), 1);
+
+        assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 1);
+
+        assert_eq!(
+            scope.sub_scopes[0].borrow().sub_scopes[0]
+                .borrow()
+                .types
+                .len(),
+            0
+        );
+        assert_eq!(
+            scope.sub_scopes[0].borrow().sub_scopes[0]
+                .borrow()
+                .variables
+                .len(),
+            1
+        );
+
+        assert_eq!(
+            scope.sub_scopes[0].borrow().sub_scopes[0]
+                .borrow()
+                .sub_scopes
+                .len(),
+            2
+        );
+        assert_eq!(
+            scope.sub_scopes[0].borrow().sub_scopes[0]
+                .borrow()
+                .sub_scopes[0]
+                .borrow()
+                .types
+                .len(),
+            0
+        );
+        assert_eq!(
+            scope.sub_scopes[0].borrow().sub_scopes[0]
+                .borrow()
+                .sub_scopes[0]
+                .borrow()
+                .variables
+                .len(),
+            1
+        );
+
+        assert_matches!(
+            &scope.sub_scopes[0].borrow().sub_scopes[0].borrow().sub_scopes[0].borrow().variables["name"],
+            GoType::Declared(Type::Name(NameType::Ident(name))) if name.name.as_str() == "string"
+        );
+
+        assert_eq!(
+            scope.sub_scopes[0].borrow().sub_scopes[0]
+                .borrow()
+                .sub_scopes[0]
+                .borrow()
+                .sub_scopes
+                .len(),
+            0
+        );
+
+        assert_eq!(
+            scope.sub_scopes[0].borrow().sub_scopes[0]
+                .borrow()
+                .sub_scopes[1]
+                .borrow()
+                .types
+                .len(),
+            0
+        );
+        assert_eq!(
+            scope.sub_scopes[0].borrow().sub_scopes[0]
+                .borrow()
+                .sub_scopes[1]
+                .borrow()
+                .variables
+                .len(),
+            1
+        );
+
+        assert_matches!(
+            &scope.sub_scopes[0].borrow().sub_scopes[0].borrow().sub_scopes[1].borrow().variables["title"],
+            GoType::Declared(Type::Name(NameType::Ident(name))) if name.name.as_str() == "string"
+        );
+
+        assert_eq!(
+            scope.sub_scopes[0].borrow().sub_scopes[0]
+                .borrow()
+                .sub_scopes[1]
                 .borrow()
                 .sub_scopes
                 .len(),
