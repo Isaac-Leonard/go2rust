@@ -491,6 +491,8 @@ fn infer_types_for_spec<S: Spec + Debug>(spec: &S, context: &mut Context) {
             }
             _ => {}
         }
+    } else if spec.values().len() == 0 {
+        // Nothing to do, we must assume that the variables have declared their types.
     } else {
         todo![
             "Cannot yet infer types for functions with multiple return types or type assertions, got declaration {spec:?}"
@@ -521,6 +523,14 @@ pub mod test {
         let scope = Rc::new(RefCell::new(find_use_idents(&file)));
         infer_types_for_file(&file, scope.clone());
         Context::new(scope)
+    }
+
+    #[test]
+    fn var_with_type_and_no_value_is_has_correct_type() {
+        let mut context = infer_types_for("package main\nvar test int");
+        let file_context = context.next_scope().unwrap();
+        let typ = file_context.get_local_variable("test").unwrap();
+        assert_matches!(typ, GoType::Declared(Type::Name(NameType::Ident(name))) if name.as_str() == "int")
     }
 
     #[test]
