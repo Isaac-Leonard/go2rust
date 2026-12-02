@@ -117,10 +117,10 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
                 }
             } else {
                 if let Some(key) = &range_stmt.key {
-                    find_idents_in_expression(key);
+                    scope.add_sub_scopes(find_idents_in_expression(key));
                 }
                 if let Some(value) = &range_stmt.value {
-                    find_idents_in_expression(value);
+                    scope.add_sub_scopes(find_idents_in_expression(value));
                 }
             }
             find_idents_in_block(&range_stmt.body, &mut scope);
