@@ -447,7 +447,13 @@ fn infer_types_for_spec<S: Spec + Debug>(spec: &S, context: &mut Context) {
                     }
                 }
             }
-            Expression::TypeAssert(type_assertion) => todo!(),
+            Expression::TypeAssert(type_assertion) => {
+                context.set_local_variable(
+                    spec.names()[0].as_str(),
+                    type_assertion.right.as_deref().unwrap().clone().into(),
+                );
+                context.set_local_variable(spec.names()[1].as_str(), GoType::bool());
+            }
             Expression::CompositeLit(composite_lit) => todo!(),
             Expression::List(expressions) => todo!(),
             Expression::Operation(operation) => todo!(),
@@ -657,5 +663,18 @@ pub mod test {
         assert_matches!(age_type, GoType::Declared(Type::Name(NameType::Ident(name))) if name.as_str() == "int");
         let cool_type = function_context.get_local_variable("cool").unwrap();
         assert_matches!(cool_type, GoType::Declared(Type::Name(NameType::Ident(name))) if name.as_str() == "bool");
+    }
+
+    #[test]
+    fn two_variables_in_decled_from_type_assertion_are_infered() {
+        let mut context = infer_types_for(
+            "package main\nfunc fun(){var test any=\"hello\"\nname, ok:=test.(string)}",
+        );
+        let mut file_context = context.next_scope().unwrap();
+        let function_context = file_context.next_scope().unwrap();
+        let name_type = function_context.get_local_variable("name").unwrap();
+        assert_matches!(name_type, GoType::Declared(Type::Name(NameType::Ident(name))) if name.as_str() == "string");
+        let ok_type = function_context.get_local_variable("ok").unwrap();
+        assert_matches!(ok_type, GoType::Basic(BasicType::Bool));
     }
 }

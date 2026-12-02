@@ -24,9 +24,10 @@ impl GoType {
         matches!(self, Self::Unknown)
     }
 
-    /// Returns `true` if the go type is [`Int`].
+    /// Returns `true` if the go type is [`Basic(Int)`].
     ///
-    /// [`Int`]: GoType::Int
+    /// [`Basic`]: GoType::Basic
+    /// [`Int`]: BasicType::Int
     #[must_use]
     pub fn is_int(&self) -> bool {
         matches!(self, Self::Basic(BasicType::Int))
@@ -34,6 +35,19 @@ impl GoType {
 
     pub fn int() -> Self {
         Self::Basic(BasicType::Int)
+    }
+
+    /// Returns `true` if the go type is [`Basic(Bool)`].
+    ///
+    /// [`Basic`]: GoType::Basic
+    /// [`Basic`]: Bool::Bool
+    #[must_use]
+    pub fn is_bool(&self) -> bool {
+        matches!(self, Self::Basic(BasicType::Bool))
+    }
+
+    pub fn bool() -> Self {
+        Self::Basic(BasicType::Bool)
     }
 }
 
