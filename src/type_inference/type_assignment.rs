@@ -29,8 +29,8 @@ pub fn infer_types_for_file(ast: &File, scope: Rc<RefCell<Scope>>) {
 }
 
 fn infer_types_for_func_decl(func_decl: &FuncDecl, context: &mut Context) {
-    // this type_decl should already be correctly added to the program scope so we don't need to do that.
     let mut context = context.next_scope().unwrap();
+    infer_types_in_function_type(&func_decl.typ, &mut context);
     if let Some(body) = &func_decl.body {
         infer_types_in_block_statement(body, &mut context);
     }
@@ -151,6 +151,7 @@ fn infer_types_in_type_switch_statement(switch_stmt: &TypeSwitchStmt, context: &
 }
 
 fn infer_types_in_range_statement(range_stmt: &RangeStmt, context: &mut Context) {
+    infer_types_in_expression(&range_stmt.expr, context);
     let mut context = context.next_scope().unwrap();
     if range_stmt.op == Some(Operator::Define) {
         let (range_type, range_context) = infer_type_for_expression(&range_stmt.expr, &context);
@@ -333,7 +334,8 @@ fn infer_types_in_type(typ: &Type, context: &mut Context) {
             for element in &interface_type.elements {
                 match element {
                     InterfaceElem::Method(method_elem) => {
-                        infer_types_in_function_type(&method_elem.typ, context)
+                        let mut context = context.next_scope().unwrap();
+                        infer_types_in_function_type(&method_elem.typ, &mut context)
                     }
                     InterfaceElem::Type(type_elem) => {
                         infer_types_in_type_constraint(type_elem, context)
@@ -355,7 +357,10 @@ fn infer_types_in_type(typ: &Type, context: &mut Context) {
             infer_types_in_type(&array_type.typ, context);
         }
         Type::Slice(slice_type) => infer_types_in_type(&slice_type.typ, context),
-        Type::Function(func_type) => infer_types_in_function_type(func_type, context),
+        Type::Function(func_type) => {
+            let mut context = context.next_scope().unwrap();
+            infer_types_in_function_type(func_type, &mut context)
+        }
         Type::Struct(struct_type) => {
             for field in &struct_type.fields {
                 match &field.field {
@@ -376,17 +381,16 @@ fn infer_types_in_type(typ: &Type, context: &mut Context) {
 }
 
 fn infer_types_in_function_type(func: &FuncType, context: &mut Context) {
-    let mut context = context.next_scope().unwrap();
     for type_param in &func.typ_params {
-        infer_types_in_type_constraint(&type_param.constraint, &mut context);
+        infer_types_in_type_constraint(&type_param.constraint, context);
     }
 
     for param in &func.params {
-        infer_types_in_type(&param.typ, &mut context);
+        infer_types_in_type(&param.typ, context);
     }
 
     for param in &func.result {
-        infer_types_in_type(&param.typ, &mut context);
+        infer_types_in_type(&param.typ, context);
     }
 }
 
@@ -409,7 +413,6 @@ fn infer_types_in_if_statement(if_stmt: &IfStmt, context: &mut Context) {
     } else {
         context.clone()
     };
-    eprintln!("{if_stmt:?}");
     let mut context = context.next_scope().unwrap();
     infer_types_in_block_statement(&if_stmt.body, &mut context);
     if let Some(else_) = if_stmt.else_.as_deref() {
@@ -461,7 +464,6 @@ fn infer_types_for_spec<S: Spec + Debug>(spec: &S, context: &mut Context) {
 
     if spec.names().len() == spec.values().len() {
         for (name, value) in spec.names().iter().zip(spec.values()) {
-            eprintln!("name: {}", name.as_str());
             if context.get_local_variable(&name.name).unwrap().is_unknown() {
                 context
                     .set_local_variable(name.as_str(), infer_type_for_expression(value, context).0);
@@ -645,6 +647,34 @@ pub mod test {
         let for_context = function_context.next_scope().unwrap();
         let i_type = for_context.get_local_variable("i").unwrap();
         assert_matches!(i_type, GoType::Basic(BasicType::Int));
+    }
+
+    #[test]
+    fn variables_in_if_statement_in_range_statement_in_function_are_infered() {
+        let mut context = infer_types_for(
+            "package main\nfunc fun(){var test_map = map[string]bool{}\nfor key, val := range test_map{if true{if_var:=true}}}",
+        );
+        let mut file_context = context.next_scope().unwrap();
+        let mut function_context = file_context.next_scope().unwrap();
+        let mut for_context = function_context.next_scope().unwrap();
+        let if_context = for_context.next_scope().unwrap();
+        let if_var_type = if_context.get_local_variable("if_var").unwrap();
+        assert_matches!(if_var_type, GoType::Basic(BasicType::Bool));
+    }
+
+    #[test]
+    fn variables_in_if_statement_in_range_statement_in_function_that_takes_func_parameter_are_infered()
+     {
+        let mut context = infer_types_for(
+            "package main\nfunc fun(arg func()){var test_map = map[string]bool{}\nfor key, val := range test_map{if true{if_var:=true}}}",
+        );
+        let mut file_context = context.next_scope().unwrap();
+        let mut function_context = file_context.next_scope().unwrap();
+        let mut _func_arg_context = function_context.next_scope().unwrap();
+        let mut for_context = function_context.next_scope().unwrap();
+        let if_context = for_context.next_scope().unwrap();
+        let if_var_type = if_context.get_local_variable("if_var").unwrap();
+        assert_matches!(if_var_type, GoType::Basic(BasicType::Bool));
     }
 
     #[test]
