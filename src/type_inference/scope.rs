@@ -12,7 +12,7 @@ pub struct Scope {
     //Named generics, or declared types in this scope
     pub types: HashMap<String, GoType>,
     /// function arguments or variables declared in this scope
-    pub variables: HashMap<String, GoType>,
+    pub variables: HashMap<String, Variable>,
     /// Functions declared in this scope with their own arguments and local variables
     // TODO Try remove this
     // We had it as just a normal field but eventually this didn't work with the Context struct.
@@ -66,18 +66,34 @@ impl Scope {
                 ("false", GoType::Basic(BasicType::Bool)),
                 ("iota", GoType::Basic(BasicType::Int)),
             ])
-            .map(|(name, typ)| (name.to_string(), typ))
+            .map(|(name, typ)| {
+                (
+                    name.to_string(),
+                    Variable {
+                        name: name.to_string(),
+                        typ,
+                        constant: false,
+                    },
+                )
+            })
             .collect(),
             sub_scopes: vec![],
         }
     }
 
-    pub fn set_variable(&mut self, name: String, typ: GoType) {
-        self.variables.insert(name, typ);
+    pub fn add_variable(&mut self, name: String, typ: GoType, constant: bool) {
+        self.variables.insert(
+            name.clone(),
+            Variable {
+                name,
+                typ,
+                constant,
+            },
+        );
     }
 
-    pub fn add_variables<I: IntoIterator<Item = (String, GoType)>>(&mut self, variables: I) {
-        self.variables.extend(variables);
+    pub fn set_variable_type(&mut self, name: &str, typ: GoType) {
+        self.variables.get_mut(name).unwrap().typ = typ;
     }
 
     pub fn add_type(&mut self, name: String, typ: impl Into<GoType>) {
@@ -105,7 +121,7 @@ impl Scope {
     // Clones the variable out rather then returning a reference
     // Probably more efficient then doing any mapping with closures.
     pub fn get_variable(&self, name: &str) -> Option<GoType> {
-        self.variables.get(name).cloned()
+        self.variables.get(name).map(|v| &v.typ).cloned()
     }
 
     // Clones the variable out rather then returning a reference
@@ -113,4 +129,11 @@ impl Scope {
     pub fn get_type(&self, name: &str) -> Option<GoType> {
         self.types.get(name).cloned()
     }
+}
+
+#[derive(Clone, Debug)]
+pub struct Variable {
+    pub name: String,
+    pub typ: GoType,
+    pub constant: bool,
 }

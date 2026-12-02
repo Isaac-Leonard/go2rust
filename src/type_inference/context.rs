@@ -94,8 +94,8 @@ impl Context {
         Some(new_context)
     }
 
-    pub fn set_variable(&mut self, name: String, typ: GoType) {
-        self.get_current_scope_mut().set_variable(name, typ);
+    pub fn set_variable_type(&mut self, name: &str, typ: GoType) {
+        self.get_current_scope_mut().set_variable_type(name, typ);
     }
 
     /// Returns the type for the given variable if it is found in the current scope otherwise returns `None`.
@@ -105,8 +105,7 @@ impl Context {
 
     /// Sets the type for the given variable in the current scope.
     pub fn set_local_variable(&mut self, name: &str, typ: GoType) {
-        self.get_current_scope_mut()
-            .set_variable(name.to_string(), typ)
+        self.get_current_scope_mut().set_variable_type(name, typ)
     }
 
     /// Returns the type for the given variable if it is found in the current scope otherwise returns `None`.

@@ -20,9 +20,11 @@ pub fn find_use_idents(ast: &File) -> Scope {
             Declaration::Const(constants) => add_const_decl_to_scope(constants, &mut scope),
             Declaration::Variable(variables) => add_variable_decl_to_scope(variables, &mut scope),
             Declaration::Function(func_decl) => {
-                scope.set_variable(
+                scope.add_variable(
                     func_decl.name.name.clone(),
                     GoType::Function(func_decl.typ.clone()),
+                    // We treat function declarations as constants for now.
+                    true,
                 );
                 let mut sub_scope = get_scope_for_function_type(&func_decl.typ);
                 if let Some(recv) = &func_decl.recv {
@@ -31,7 +33,7 @@ pub fn find_use_idents(ast: &File) -> Scope {
                         scope.add_sub_scopes(find_scopes_in_type(&param.typ));
                         let typ = GoType::Declared(param.typ.clone());
                         for name in &param.identifiers {
-                            sub_scope.set_variable(name.name.clone(), typ.clone());
+                            sub_scope.add_variable(name.name.clone(), typ.clone(), false);
                         }
                     }
                 }
@@ -99,7 +101,7 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
             if range_stmt.op == Some(Operator::Define) {
                 if let Some(key) = &range_stmt.key {
                     if let Expression::Ident(key) = key {
-                        scope.set_variable(key.name.clone(), GoType::Unknown);
+                        scope.add_variable(key.name.clone(), GoType::Unknown, false);
                     } else {
                         panic!(
                             "Got non-identifier expression in range statement with short variable eclaration, got {key:?}"
@@ -108,7 +110,7 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
                 }
                 if let Some(value) = &range_stmt.value {
                     if let Expression::Ident(value) = value {
-                        scope.set_variable(value.name.clone(), GoType::Unknown);
+                        scope.add_variable(value.name.clone(), GoType::Unknown, false);
                     } else {
                         panic!(
                             "Got non-identifier expression in range statement with short variable eclaration, got {value:?}"
@@ -204,8 +206,7 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
         },
         Statement::ShortVarDecl(short_var_decl) => {
             for name in &short_var_decl.name {
-                // TODO, analyse the types of the values instead of defaulting to unknown.
-                scope.set_variable(name.name.clone(), GoType::Unknown);
+                scope.add_variable(name.name.clone(), GoType::Unknown, false);
             }
             for value in &short_var_decl.values {
                 scope.add_sub_scopes(find_idents_in_expression(value));
@@ -227,7 +228,7 @@ fn add_variable_decl_to_scope(decl: &crate::ast::Decl<crate::ast::VarSpec>, scop
         };
 
         for name in &variables.name {
-            scope.set_variable(name.name.clone(), typ.clone());
+            scope.add_variable(name.name.clone(), typ.clone(), false);
         }
 
         for value in &variables.values {
@@ -245,7 +246,7 @@ fn add_const_decl_to_scope(decl: &crate::ast::Decl<crate::ast::ConstSpec>, scope
         };
 
         for name in &constant.name {
-            scope.variables.insert(name.name.clone(), typ.clone());
+            scope.add_variable(name.name.clone(), typ.clone(), false);
         }
     }
 }
@@ -427,21 +428,15 @@ fn get_scope_for_function_type(func_type: &FuncType) -> Scope {
         scope.add_sub_scopes(find_scopes_in_type(&param.typ));
         let typ = GoType::Declared(param.typ.clone());
         for name in &param.identifiers {
-            scope.set_variable(name.name.clone(), typ.clone());
-        }
-    }
-
-    for param in &func_type.params {
-        let typ = GoType::Declared(param.typ.clone());
-        for name in &param.identifiers {
-            scope.set_variable(name.name.clone(), typ.clone());
+            scope.add_variable(name.name.clone(), typ.clone(), false);
         }
     }
 
     for param in &func_type.result {
+        scope.add_sub_scopes(find_scopes_in_type(&param.typ));
         let typ = GoType::Declared(param.typ.clone());
         for name in &param.identifiers {
-            scope.set_variable(name.name.clone(), typ.clone());
+            scope.add_variable(name.name.clone(), typ.clone(), false);
         }
     }
 
@@ -493,9 +488,8 @@ pub mod test {
         assert_eq!(scope.sub_scopes.len(), 1);
         assert_eq!(scope.sub_scopes[0].borrow().types.len(), 1);
         assert_matches!(
-            scope.sub_scopes[0].borrow().types.get("id"),
-            Some(GoType::Declared(Type::Name(NameType::Ident(name)))) if name.name.as_str()=="int"
-        );
+            scope.sub_scopes[0].borrow().get_type("id").unwrap(),
+            GoType::Declared(Type::Name(NameType::Ident(name))) if name.name.as_str()=="int"        );
         assert_eq!(scope.sub_scopes[0].borrow().variables.len(), 0);
         assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 0);
     }
@@ -506,13 +500,13 @@ pub mod test {
         assert_eq!(scope.sub_scopes.len(), 1);
         assert_eq!(scope.sub_scopes[0].borrow().types.len(), 2);
         assert_matches!(
-            scope.sub_scopes[0].borrow().types.get("id"),
-            Some(GoType::Declared(Type::Name(NameType::Ident(name)))) if name.name.as_str()=="int"
+            scope.sub_scopes[0].borrow().get_type("id").unwrap(),
+            GoType::Declared(Type::Name(NameType::Ident(name))) if name.name.as_str()=="int"
         );
 
         assert_matches!(
-            scope.sub_scopes[0].borrow().types.get("test"),
-            Some(GoType::Declared(Type::Name(NameType::Ident(name)))) if name.name.as_str()=="string"
+            scope.sub_scopes[0].borrow().get_type("test").unwrap(),
+            GoType::Declared(Type::Name(NameType::Ident(name))) if name.name.as_str()=="string"
         );
         assert_eq!(scope.sub_scopes[0].borrow().variables.len(), 0);
         assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 0);
@@ -525,7 +519,7 @@ pub mod test {
         assert_eq!(scope.sub_scopes[0].borrow().types.len(), 0);
         assert_eq!(scope.sub_scopes[0].borrow().variables.len(), 1);
         assert_matches!(
-            &scope.sub_scopes[0].borrow().variables["id"],
+            &scope.sub_scopes[0].borrow().get_variable("id").unwrap(),
             GoType::Unknown
         );
         assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 0);
@@ -538,7 +532,7 @@ pub mod test {
         assert_eq!(scope.sub_scopes[0].borrow().types.len(), 0);
         assert_eq!(scope.sub_scopes[0].borrow().variables.len(), 1);
         assert_matches!(
-            &scope.sub_scopes[0].borrow().variables["id"],
+            &scope.sub_scopes[0].borrow().get_variable("id").unwrap(),
             GoType::Unknown
         );
         assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 0);
@@ -550,8 +544,8 @@ pub mod test {
         assert_eq!(scope.sub_scopes.len(), 1);
         assert_eq!(scope.sub_scopes[0].borrow().types.len(), 1);
         assert_matches!(
-            scope.sub_scopes[0].borrow().types.get("fun"),
-            Some(GoType::Declared(Type::Function(_)))
+            scope.sub_scopes[0].borrow().get_type("fun").unwrap(),
+            GoType::Declared(Type::Function(_))
         );
 
         assert_eq!(scope.sub_scopes[0].borrow().variables.len(), 0);
@@ -587,8 +581,8 @@ pub mod test {
         assert_eq!(scope.sub_scopes.len(), 1);
         assert_eq!(scope.sub_scopes[0].borrow().types.len(), 1);
         assert_matches!(
-            scope.sub_scopes[0].borrow().types.get("fun"),
-            Some(GoType::Declared(Type::Function(_)))
+            scope.sub_scopes[0].borrow().get_type("fun").unwrap(),
+            GoType::Declared(Type::Function(_))
         );
 
         assert_eq!(scope.sub_scopes[0].borrow().variables.len(), 0);
@@ -625,8 +619,8 @@ pub mod test {
         assert_eq!(scope.sub_scopes[0].borrow().types.len(), 0);
         assert_eq!(scope.sub_scopes[0].borrow().variables.len(), 1);
         assert_matches!(
-            scope.sub_scopes[0].borrow().variables.get("test"),
-            Some(GoType::Function(_))
+            scope.sub_scopes[0].borrow().get_variable("test").unwrap(),
+            GoType::Function(_)
         );
 
         assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 1);
@@ -662,8 +656,8 @@ pub mod test {
         assert_eq!(scope.sub_scopes[0].borrow().types.len(), 0);
         assert_eq!(scope.sub_scopes[0].borrow().variables.len(), 1);
         assert_matches!(
-            scope.sub_scopes[0].borrow().variables.get("test"),
-            Some(GoType::Function(_))
+            scope.sub_scopes[0].borrow().get_variable("test").unwrap(),
+            GoType::Function(_)
         );
 
         assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 1);
@@ -676,11 +670,17 @@ pub mod test {
             2
         );
         assert_matches!(
-            scope.sub_scopes[0].borrow().sub_scopes[0].borrow().types["a"],
+            scope.sub_scopes[0].borrow().sub_scopes[0]
+                .borrow()
+                .get_type("a")
+                .unwrap(),
             GoType::TypeParam(_)
         );
         assert_matches!(
-            scope.sub_scopes[0].borrow().sub_scopes[0].borrow().types["b"],
+            scope.sub_scopes[0].borrow().sub_scopes[0]
+                .borrow()
+                .get_type("b")
+                .unwrap(),
             GoType::TypeParam(_)
         );
 
@@ -692,11 +692,11 @@ pub mod test {
             2
         );
         assert_matches!(
-            &scope.sub_scopes[0].borrow().sub_scopes[0].borrow().variables["first"],
+            &scope.sub_scopes[0].borrow().sub_scopes[0].borrow().get_variable("first").unwrap(),
             GoType::Declared(Type::Name(NameType::Ident(name))) if name.name.as_str() == "a"
         );
         assert_matches!(
-            &scope.sub_scopes[0].borrow().sub_scopes[0].borrow().variables["last"],
+            &scope.sub_scopes[0].borrow().sub_scopes[0].borrow().get_variable("last").unwrap(),
             GoType::Declared(Type::Name(NameType::Ident(name))) if name.name.as_str() == "b"
         );
 
@@ -716,8 +716,8 @@ pub mod test {
         assert_eq!(scope.sub_scopes[0].borrow().types.len(), 0);
         assert_eq!(scope.sub_scopes[0].borrow().variables.len(), 1);
         assert_matches!(
-            scope.sub_scopes[0].borrow().variables.get("test"),
-            Some(GoType::Function(_))
+            scope.sub_scopes[0].borrow().get_variable("test").unwrap(),
+            GoType::Function(_)
         );
 
         assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 1);
@@ -753,8 +753,8 @@ pub mod test {
         assert_eq!(scope.sub_scopes[0].borrow().types.len(), 0);
         assert_eq!(scope.sub_scopes[0].borrow().variables.len(), 1);
         assert_matches!(
-            scope.sub_scopes[0].borrow().variables.get("test"),
-            Some(GoType::Function(_))
+            scope.sub_scopes[0].borrow().get_variable("test").unwrap(),
+            GoType::Function(_)
         );
 
         assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 1);
@@ -777,7 +777,8 @@ pub mod test {
         assert_matches!(
             &scope.sub_scopes[0].borrow().sub_scopes[0]
                 .borrow()
-                .variables["hello"],
+                .get_variable("hello")
+                .unwrap(),
             GoType::Unknown
         );
 
@@ -797,8 +798,8 @@ pub mod test {
         assert_eq!(scope.sub_scopes[0].borrow().types.len(), 0);
         assert_eq!(scope.sub_scopes[0].borrow().variables.len(), 1);
         assert_matches!(
-            scope.sub_scopes[0].borrow().variables.get("test"),
-            Some(GoType::Function(_))
+            scope.sub_scopes[0].borrow().get_variable("test").unwrap(),
+            GoType::Function(_)
         );
 
         assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 1);
@@ -821,7 +822,8 @@ pub mod test {
         assert_matches!(
             &scope.sub_scopes[0].borrow().sub_scopes[0]
                 .borrow()
-                .variables["hello"],
+                .get_variable("hello")
+                .unwrap(),
             GoType::Unknown
         );
 
@@ -841,8 +843,8 @@ pub mod test {
         assert_eq!(scope.sub_scopes[0].borrow().types.len(), 0);
         assert_eq!(scope.sub_scopes[0].borrow().variables.len(), 1);
         assert_matches!(
-            scope.sub_scopes[0].borrow().variables.get("test"),
-            Some(GoType::Function(_))
+            scope.sub_scopes[0].borrow().get_variable("test").unwrap(),
+            GoType::Function(_)
         );
 
         assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 1);
@@ -855,7 +857,7 @@ pub mod test {
             1
         );
         assert_matches!(
-            &scope.sub_scopes[0].borrow().sub_scopes[0].borrow().types["name"],
+             &scope.sub_scopes[0].borrow().sub_scopes[0].borrow().get_type("name").unwrap(),
             GoType::Declared(Type::Name(NameType::Ident(name))) if name.name.as_str() == "string"
         );
 
@@ -883,8 +885,8 @@ pub mod test {
         assert_eq!(scope.sub_scopes[0].borrow().types.len(), 0);
         assert_eq!(scope.sub_scopes[0].borrow().variables.len(), 1);
         assert_matches!(
-            scope.sub_scopes[0].borrow().variables.get("test"),
-            Some(GoType::Function(_))
+            scope.sub_scopes[0].borrow().get_variable("test").unwrap(),
+            GoType::Function(_)
         );
 
         assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 1);
@@ -907,7 +909,8 @@ pub mod test {
         assert_matches!(
             &scope.sub_scopes[0].borrow().sub_scopes[0]
                 .borrow()
-                .variables["hello"],
+                .get_variable("hello")
+                .unwrap(),
             GoType::Unknown
         );
 
@@ -1505,7 +1508,7 @@ pub mod test {
         );
 
         assert_matches!(
-            &scope.sub_scopes[0].borrow().sub_scopes[0].borrow().sub_scopes[0].borrow().variables["name"],
+            &scope.sub_scopes[0].borrow().sub_scopes[0].borrow().sub_scopes[0].borrow().get_variable("name").unwrap(),
             GoType::Declared(Type::Name(NameType::Ident(name))) if name.name.as_str() == "string"
         );
 
@@ -1571,7 +1574,7 @@ pub mod test {
         );
 
         assert_matches!(
-            &scope.sub_scopes[0].borrow().sub_scopes[0].borrow().sub_scopes[0].borrow().variables["name"],
+            &scope.sub_scopes[0].borrow().sub_scopes[0].borrow().sub_scopes[0].borrow().get_variable("name").unwrap(),
             GoType::Declared(Type::Name(NameType::Ident(name))) if name.name.as_str() == "string"
         );
 
@@ -1605,7 +1608,7 @@ pub mod test {
         );
 
         assert_matches!(
-            &scope.sub_scopes[0].borrow().sub_scopes[0].borrow().sub_scopes[1].borrow().variables["title"],
+             &scope.sub_scopes[0].borrow().sub_scopes[0].borrow().sub_scopes[1].borrow().get_variable ("title").unwrap(),
             GoType::Declared(Type::Name(NameType::Ident(name))) if name.name.as_str() == "string"
         );
 
