@@ -46,7 +46,7 @@ fn convert_decl(decl: &Declaration, context: &mut Context) -> Result<String, Str
 /// Replaces names that are rust keywords with a safe replacement.
 pub fn transform_ident(ident: &Ident) -> String {
     const KEYWORDS: &[&str] = &[
-        "_", "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
+        "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
         "extern", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut",
         "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "type",
         "unsafe", "use", "where", "while", "abstract", "become", "box", "do", "final", "gen",
@@ -55,6 +55,8 @@ pub fn transform_ident(ident: &Ident) -> String {
     let name = ident.as_str();
     if KEYWORDS.contains(&name) {
         format!("r#{name}")
+    } else if name == "_" {
+        "__".to_string()
     } else {
         name.to_string()
     }
