@@ -220,7 +220,7 @@ fn infer_types_in_select_statement(select_stmt: &SelectStmt, context: &mut Conte
         for stmt in &clause.body {
             infer_types_in_stmt(stmt, &mut context);
         }
-        for comm in &clause.comm {
+        if let Some(comm) = &clause.comm {
             infer_types_in_stmt(comm, &mut context);
         }
     }
@@ -454,21 +454,7 @@ fn infer_types_for_spec<S: Spec + Debug>(spec: &S, context: &mut Context) {
                 );
                 context.set_local_variable(spec.names()[1].as_str(), GoType::bool());
             }
-            Expression::CompositeLit(composite_lit) => todo!(),
-            Expression::List(expressions) => todo!(),
-            Expression::Operation(operation) => todo!(),
-            Expression::Type(_) => todo!(),
-            Expression::Index(index) => todo!(),
-            Expression::IndexList(index_list) => todo!(),
-            Expression::Slice(slice) => todo!(),
-            Expression::Ident(ident) => todo!(),
-            Expression::FuncLit(func_lit) => todo!(),
-            Expression::Ellipsis(ellipsis) => todo!(),
-            Expression::Selector(selector) => todo!(),
-            Expression::BasicLit(basic_lit) => todo!(),
-            Expression::Range(range_expr) => todo!(),
-            Expression::Star(star_expression) => todo!(),
-            Expression::Paren(paren_expression) => todo!(),
+            _ => {}
         }
     } else {
         todo![
