@@ -8,7 +8,7 @@ use types::{WithExtraTypeDecls, convert_named_type, convert_type_element, conver
 
 use crate::{
     ast::{
-        ConstSpec, Decl, Declaration, File, FuncDecl, FuncType, Import, ParameterSpec, Type,
+        ConstSpec, Decl, Declaration, File, FuncDecl, FuncType, Ident, Import, ParameterSpec, Type,
         TypeSpec, VarSpec,
     },
     type_inference::Context,
@@ -43,10 +43,31 @@ fn convert_decl(decl: &Declaration, context: &mut Context) -> Result<String, Str
     }
 }
 
+/// Replaces names that are rust keywords with a safe replacement.
+pub fn transform_ident(ident: &Ident) -> String {
+    const KEYWORDS: &[&str] = &[
+        "_", "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
+        "extern", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut",
+        "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "type",
+        "unsafe", "use", "where", "while", "abstract", "become", "box", "do", "final", "gen",
+        "macro", "override", "priv", "try", "typeof", "unsized", "virtual", "yield",
+    ];
+    let name = ident.as_str();
+    if KEYWORDS.contains(&name) {
+        format!("r#{name}")
+    } else {
+        name.to_string()
+    }
+}
+
 fn convert_type_decl(type_d: &Decl<TypeSpec>, context: &mut Context) -> String {
     let mut type_decls = vec![];
     for spec in &type_d.specs {
-        type_decls.extend(convert_named_type(&spec.name.name, &spec.typ, context));
+        type_decls.extend(convert_named_type(
+            &transform_ident(&spec.name),
+            &spec.typ,
+            context,
+        ));
     }
     type_decls.join("\n")
 }
@@ -66,7 +87,7 @@ pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -
             ": _".to_string()
         };
         for (name, value) in spec.name.iter().zip(spec.values.iter()) {
-            let name = &name.name;
+            let name = transform_ident(name);
             let value = convert_expr(value, context);
             declarations.push(format!("const {name}{typ} = {value};"))
         }
@@ -100,7 +121,7 @@ pub fn convert_variable_decl(var_decl: &Decl<VarSpec>, context: &mut Context) ->
             ": _".to_string()
         };
         for (name, value) in spec.name.iter().zip(spec.values.iter()) {
-            let name = &name.name;
+            let name = transform_ident(name);
             let value = convert_expr(value, context);
             declarations.push(format!("static mut {name}{typ} = {value};"))
         }
@@ -111,7 +132,7 @@ pub fn convert_variable_decl(var_decl: &Decl<VarSpec>, context: &mut Context) ->
 
 fn convert_function(func: &FuncDecl, context: &mut Context) -> String {
     let signature =
-        convert_function_signature(func.name.name.as_str(), &func.recv, &func.typ, context);
+        convert_function_signature(&transform_ident(&func.name), &func.recv, &func.typ, context);
     let recv = &func.recv;
 
     let func = if let Some(body) = &func.body {
@@ -152,7 +173,7 @@ pub fn convert_function_signature(
         } = convert_type_element(&arg.constraint, context);
         extras.extend(arg_extras);
         for name in &arg.name {
-            let name = &name.name;
+            let name = transform_ident(name);
             type_params.push(format!("{name}: {typ}"));
         }
     }
@@ -182,7 +203,7 @@ pub fn convert_function_signature(
                 }
             }
             [name] => {
-                let name = &name.name;
+                let name = transform_ident(name);
                 // We convert variadic parameters into vectors for now
                 if param.variadic {
                     params.push(format!("{name}: Vec<{typ}>"));
@@ -192,7 +213,7 @@ pub fn convert_function_signature(
             }
             names => {
                 for (index, name) in names.iter().enumerate() {
-                    let name = &name.name;
+                    let name = transform_ident(name);
                     // We convert variadic parameters into vectors for now
                     if param.variadic && index == names.len() - 1 {
                         params.push(format!("{name}: Vec<{typ}>"));
@@ -207,7 +228,7 @@ pub fn convert_function_signature(
         let name = &recv[0].identifiers.first();
         match name {
             None => params.insert(0, "&self".to_string()),
-            Some(name) => params.insert(0, format!("{ }:&mut Self", name.name)),
+            Some(name) => params.insert(0, format!("{ }:&mut Self", transform_ident(name))),
         }
     }
     let params = params.join(", ");
@@ -592,7 +613,7 @@ mod tests {
     fn transform_simple_selector() {
         assert_transformation(
             "package main;\nfunc test (box square){box.side_length}",
-            "fn test(box: square){\nbox.side_length\n}",
+            "fn test(r#box: square){\nr#box.side_length\n}",
         );
     }
 
@@ -608,7 +629,7 @@ mod tests {
     fn transform_call_from_selector() {
         assert_transformation(
             "package main;\nfunc test (box square){box.side_length()}",
-            "fn test(box: square){\nbox.side_length()\n}",
+            "fn test(r#box: square){\nr#box.side_length()\n}",
         );
     }
 

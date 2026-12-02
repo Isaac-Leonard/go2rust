@@ -2,8 +2,8 @@ use gosyn::token::LitKind;
 
 use crate::{
     ast::{
-        ArrayType, BasicLit, Call, CompositeLit, Element, Expression, FuncLit, Index, KeyedElement,
-        LiteralValue, MapType, Selector, Slice, SliceType, Type,
+        ArrayType, BasicLit, Call, CompositeLit, Element, Expression, FuncLit, Ident, Index,
+        KeyedElement, LiteralValue, MapType, Selector, Slice, SliceType, Type,
     },
     transform::{
         statements::convert_block_stmt,
@@ -11,6 +11,8 @@ use crate::{
     },
     type_inference::Context,
 };
+
+use super::transform_ident;
 
 fn convert_function_literal(func: &FuncLit, context: &mut Context) -> String {
     let mut extras = vec![];
@@ -242,7 +244,7 @@ pub fn convert_call(call: &Call, context: &mut Context) -> String {
 
 pub fn convert_expr(expr: &Expression, context: &mut Context) -> String {
     match expr {
-        Expression::Ident(ident) => ident.name.clone(),
+        Expression::Ident(ident) => transform_ident(ident),
         Expression::Operation(op) => {
             let x = convert_expr(&op.x, context);
             let y = op.y.as_ref().map(|y| convert_expr(y, context));

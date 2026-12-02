@@ -1,6 +1,7 @@
 # Go2Rust
 A tool to help convert Golang code to rust.
 ## What it can do
+- Replaces variables with names of rust keywords with `r#name` where name is the variable name.
 ## What it cannot do
 ## Road map
 - Infer types for constant and static variables.
