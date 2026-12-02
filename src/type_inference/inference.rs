@@ -2,7 +2,7 @@ use gosyn::token::{LitKind, Operator};
 
 use crate::{
     ast::{
-        ArrayType, Expression, Field, FieldDecl, NameType, Operation, ParenType, PointerType,
+        ArrayType, Call, Expression, Field, FieldDecl, NameType, Operation, ParenType, PointerType,
         SliceType, Type,
     },
     type_inference::{Context, GoType},
@@ -13,39 +13,7 @@ use super::BasicType;
 pub fn infer_type_for_expression(expr: &Expression, context: &Context) -> (GoType, Context) {
     match expr {
         Expression::Star(expr) => infer_type_for_expression(&expr.right, context),
-        Expression::Call(call) => {
-            let (func_type, context) = infer_type_for_expression(&call.func, context);
-            match func_type {
-                GoType::Declared(Type::Function(func_type)) | GoType::Function(func_type) => {
-                    let result = func_type
-                        .result
-                        .iter()
-                        .flat_map(|param| {
-                            let typ = param.typ.clone();
-                            if param.identifiers.is_empty() {
-                                vec![typ]
-                            } else {
-                                param.identifiers.iter().map(|_| typ.clone()).collect()
-                            }
-                        })
-                        .collect::<Vec<_>>();
-                    let typ = if result.is_empty() {
-                        unreachable![
-                            "Attempted to infer type of call to function with no return type"
-                        ]
-                    } else if result.len() == 1 {
-                        GoType::Declared(result[0].clone())
-                    } else {
-                        GoType::List(result)
-                    };
-                    (typ, context)
-                }
-                GoType::Unknown => (GoType::Unknown, context),
-                other => {
-                    unreachable!("Attempted to infer call type of a non-function, got: {other:?}")
-                }
-            }
-        }
+        Expression::Call(call) => infer_type_for_call(call, context),
         Expression::Index(index) => {
             let (arr_type, context) = infer_type_for_expression(&index.left, context);
             match arr_type {
@@ -114,6 +82,38 @@ pub fn infer_type_for_expression(expr: &Expression, context: &Context) -> (GoTyp
         Expression::List(expressions) => todo!(),
         Expression::Operation(op) => infer_type_for_operation(op, context),
         Expression::Type(typ) => (GoType::Type(typ.clone()), context.clone()),
+    }
+}
+
+pub fn infer_type_for_call(call: &Call, context: &Context) -> (GoType, Context) {
+    let (func_type, context) = infer_type_for_expression(&call.func, context);
+    match func_type {
+        GoType::Declared(Type::Function(func_type)) | GoType::Function(func_type) => {
+            let result = func_type
+                .result
+                .iter()
+                .flat_map(|param| {
+                    let typ = param.typ.clone();
+                    if param.identifiers.is_empty() {
+                        vec![typ]
+                    } else {
+                        param.identifiers.iter().map(|_| typ.clone()).collect()
+                    }
+                })
+                .collect::<Vec<_>>();
+            let typ = if result.is_empty() {
+                unreachable!["Attempted to infer type of call to function with no return type"]
+            } else if result.len() == 1 {
+                GoType::Declared(result[0].clone())
+            } else {
+                GoType::List(result)
+            };
+            (typ, context)
+        }
+        GoType::Unknown => (GoType::Unknown, context),
+        other => {
+            unreachable!("Attempted to infer call type of a non-function, got: {other:?}")
+        }
     }
 }
 

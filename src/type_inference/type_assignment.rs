@@ -13,7 +13,7 @@ use crate::{
     type_inference::{Context, GoType, Scope},
 };
 
-use super::{BasicType, infer_type_for_expression};
+use super::{BasicType, infer_type_for_call, infer_type_for_expression};
 
 pub fn infer_types_for_file(ast: &File, scope: Rc<RefCell<Scope>>) {
     let mut context = Context::new(scope);
@@ -423,13 +423,46 @@ fn infer_types_for_decl<S: Spec + Debug>(decl: &Decl<S>, context: &mut Context) 
 }
 
 fn infer_types_for_spec<S: Spec + Debug>(spec: &S, context: &mut Context) {
+    for value in spec.values() {
+        infer_types_in_expression(value, context);
+    }
+
     if spec.names().len() == spec.values().len() {
         for (name, value) in spec.names().iter().zip(spec.values()) {
             if context.get_local_variable(&name.name).unwrap().is_unknown() {
                 context
                     .set_local_variable(name.as_str(), infer_type_for_expression(value, context).0);
             };
-            infer_types_in_expression(value, context);
+        }
+    } else if let [value] = spec.values().as_slice() {
+        match value {
+            Expression::Call(call) => {
+                let typ = infer_type_for_call(call, context);
+                // If this doesn't return a list then something has gone wrong and we just do nothing.
+                if let GoType::List(list) = typ.0 {
+                    for (name, value) in spec.names().iter().zip(list) {
+                        if context.get_local_variable(&name.name).unwrap().is_unknown() {
+                            context.set_local_variable(name.as_str(), value.into());
+                        };
+                    }
+                }
+            }
+            Expression::TypeAssert(type_assertion) => todo!(),
+            Expression::CompositeLit(composite_lit) => todo!(),
+            Expression::List(expressions) => todo!(),
+            Expression::Operation(operation) => todo!(),
+            Expression::Type(_) => todo!(),
+            Expression::Index(index) => todo!(),
+            Expression::IndexList(index_list) => todo!(),
+            Expression::Slice(slice) => todo!(),
+            Expression::Ident(ident) => todo!(),
+            Expression::FuncLit(func_lit) => todo!(),
+            Expression::Ellipsis(ellipsis) => todo!(),
+            Expression::Selector(selector) => todo!(),
+            Expression::BasicLit(basic_lit) => todo!(),
+            Expression::Range(range_expr) => todo!(),
+            Expression::Star(star_expression) => todo!(),
+            Expression::Paren(paren_expression) => todo!(),
         }
     } else {
         todo![
@@ -608,5 +641,21 @@ pub mod test {
         let inner_function_context = function_context.next_scope().unwrap();
         let typ = inner_function_context.get_local_variable("test").unwrap();
         assert_matches!(typ, GoType::Basic(BasicType::Int));
+    }
+
+    #[test]
+    fn variables_in_decled_from_one_call_expression_are_infered() {
+        let mut context = infer_types_for(
+            "package main\nfunc long_return()(string,int,bool){return \"hello\", 8, true}\nfunc fun(){var name, age, cool=long_return()}",
+        );
+        let mut file_context = context.next_scope().unwrap();
+        let _ = file_context.next_scope().unwrap();
+        let function_context = file_context.next_scope().unwrap();
+        let name_type = function_context.get_local_variable("name").unwrap();
+        assert_matches!(name_type, GoType::Declared(Type::Name(NameType::Ident(name))) if name.as_str() == "string");
+        let age_type = function_context.get_local_variable("age").unwrap();
+        assert_matches!(age_type, GoType::Declared(Type::Name(NameType::Ident(name))) if name.as_str() == "int");
+        let cool_type = function_context.get_local_variable("cool").unwrap();
+        assert_matches!(cool_type, GoType::Declared(Type::Name(NameType::Ident(name))) if name.as_str() == "bool");
     }
 }
