@@ -652,6 +652,17 @@ pub mod test {
     }
 
     #[test]
+    fn one_variable_in_decled_from_type_assertion_is_infered() {
+        let mut context = infer_types_for(
+            "package main\nfunc fun(){var test any=\"hello\"\nname :=test.(string)}",
+        );
+        let mut file_context = context.next_scope().unwrap();
+        let function_context = file_context.next_scope().unwrap();
+        let name_type = function_context.get_local_variable("name").unwrap();
+        assert_matches!(name_type, GoType::Declared(Type::Name(NameType::Ident(name))) if name.as_str() == "string");
+    }
+
+    #[test]
     fn two_variables_in_decled_from_type_assertion_are_infered() {
         let mut context = infer_types_for(
             "package main\nfunc fun(){var test any=\"hello\"\nname, ok:=test.(string)}",

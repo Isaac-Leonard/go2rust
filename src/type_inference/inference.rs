@@ -68,7 +68,13 @@ pub fn infer_type_for_expression(expr: &Expression, context: &Context) -> (GoTyp
             "Rang expressions should be captured in range statements and should not exist at this point in the program, got: {range_expr:?}"
         ),
         Expression::Paren(expr) => infer_type_for_expression(&expr.expr, context),
-        Expression::TypeAssert(type_assertion) => todo!(),
+        Expression::TypeAssert(type_assertion) => {
+            if let Some(typ) = type_assertion.right.as_deref() {
+                (typ.clone().into(), context.clone())
+            } else {
+                (GoType::Unknown, context.clone())
+            }
+        }
         Expression::CompositeLit(composite_lit) => match &*composite_lit.typ {
             Expression::Type(typ) => (GoType::Declared(typ.clone()), context.clone()),
             Expression::Ident(ident) => (
