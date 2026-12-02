@@ -16,7 +16,7 @@ use hooks::{
         upper_case_string_types,
     },
 };
-use type_inference::{Context, find_use_idents};
+use type_inference::{Context, find_use_idents, infer_types_for_file};
 
 fn main() {
     let cli = Cli::parse();
@@ -39,6 +39,9 @@ fn main() {
     };
 
     pre::apply(&mut ast, &mut context, &hooks);
+    let scope = Rc::new(RefCell::new(find_use_idents(&ast)));
+
+    infer_types_for_file(&ast, scope.clone());
 
     match transform::convert_ast(ast, &mut context) {
         Ok(converted) => {
