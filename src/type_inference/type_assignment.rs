@@ -5,10 +5,10 @@ use gosyn::token::Operator;
 
 use crate::{
     ast::{
-        ArrayType, BlockStmt, Decl, DeclStmt, Declaration, Element, ExprSwitchStmt, Expression,
-        Field, File, FuncDecl, FuncLit, FuncType, IfStmt, InterfaceElem, KeyedElement, NameType,
-        ParenType, PointerType, RangeStmt, SelectStmt, SliceType, Spec, Statement, SwitchStmt,
-        Type, TypeSpec, TypeSwitchStmt, TypeTerm,
+        ArrayType, BlockStmt, ConstSpec, Decl, DeclStmt, Declaration, Element, ExprSwitchStmt,
+        Expression, Field, File, FuncDecl, FuncLit, FuncType, IfStmt, InterfaceElem, KeyedElement,
+        NameType, ParenType, PointerType, RangeStmt, SelectStmt, SliceType, Spec, Statement,
+        SwitchStmt, Type, TypeSpec, TypeSwitchStmt, TypeTerm,
     },
     type_inference::{Context, GoType, Scope},
 };
@@ -22,7 +22,7 @@ pub fn infer_types_for_file(ast: &File, scope: Rc<RefCell<Scope>>) {
         match decl {
             Declaration::Function(func_decl) => infer_types_for_func_decl(func_decl, &mut context),
             Declaration::Type(decl) => infer_types_in_type_decl(decl, &mut context),
-            Declaration::Const(decl) => infer_types_for_decl(decl, &mut context),
+            Declaration::Const(decl) => infer_types_for_const_decl(decl, &mut context),
             Declaration::Variable(decl) => infer_types_for_decl(decl, &mut context),
         }
     }
@@ -416,6 +416,37 @@ fn infer_types_in_if_statement(if_stmt: &IfStmt, context: &mut Context) {
     }
 }
 
+/// This just exists to check for IOTA generators and handles them separatelyy otherwise passes to the normal `infer_types_for_decl` function.
+fn infer_types_for_const_decl(decl: &Decl<ConstSpec>, context: &mut Context) {
+    if is_iota_generator(decl, context) {
+        let typ = decl.specs[0]
+            .typ
+            .as_ref()
+            .map(|t| t.clone().into())
+            .unwrap_or(GoType::int());
+        for spec in &decl.specs {
+            for name in &spec.name {
+                context.set_local_variable(name.as_str(), typ.clone());
+            }
+        }
+    } else {
+        infer_types_for_decl(decl, context)
+    }
+}
+
+fn is_iota_generator(decl: &Decl<ConstSpec>, context: &mut Context) -> bool {
+    if !decl.specs[0].values.len() == 1 {
+        return false;
+    }
+    if !matches! (&decl.specs[0].values[0], Expression::Ident(ident) if ident.as_str()=="iota") {
+        return false;
+    }
+    if !decl.specs.iter().skip(1).all(|spec| spec.values.is_empty()) {
+        return false;
+    }
+    true
+}
+
 fn infer_types_for_decl<S: Spec + Debug>(decl: &Decl<S>, context: &mut Context) {
     for spec in &decl.specs {
         infer_types_for_spec(spec, context);
@@ -673,5 +704,19 @@ pub mod test {
         assert_matches!(name_type, GoType::Declared(Type::Name(NameType::Ident(name))) if name.as_str() == "string");
         let ok_type = function_context.get_local_variable("ok").unwrap();
         assert_matches!(ok_type, GoType::Basic(BasicType::Bool));
+    }
+
+    #[test]
+    fn consts_in_iota_generator_decled_are_infered() {
+        let mut context = infer_types_for(
+            "package main\ntype day int\nconst (\nmonday day=iota\ntuesday\nwednesday\n)",
+        );
+        let file_context = context.next_scope().unwrap();
+        let monday_type = file_context.get_local_variable("monday").unwrap();
+        assert_matches!(monday_type, GoType::Declared(Type::Name(NameType::Ident(name))) if name.as_str() == "day");
+        let tuesday_type = file_context.get_local_variable("tuesday").unwrap();
+        assert_matches!(tuesday_type, GoType::Declared(Type::Name(NameType::Ident(name))) if name.as_str() == "day");
+        let wednesday_type = file_context.get_local_variable("wednesday").unwrap();
+        assert_matches!(wednesday_type, GoType::Declared(Type::Name(NameType::Ident(name))) if name.as_str() == "day");
     }
 }
