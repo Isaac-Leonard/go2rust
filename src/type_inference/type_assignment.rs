@@ -409,6 +409,7 @@ fn infer_types_in_if_statement(if_stmt: &IfStmt, context: &mut Context) {
     } else {
         context.clone()
     };
+    eprintln!("{if_stmt:?}");
     let mut context = context.next_scope().unwrap();
     infer_types_in_block_statement(&if_stmt.body, &mut context);
     if let Some(else_) = if_stmt.else_.as_deref() {
@@ -460,6 +461,7 @@ fn infer_types_for_spec<S: Spec + Debug>(spec: &S, context: &mut Context) {
 
     if spec.names().len() == spec.values().len() {
         for (name, value) in spec.names().iter().zip(spec.values()) {
+            eprintln!("name: {}", name.as_str());
             if context.get_local_variable(&name.name).unwrap().is_unknown() {
                 context
                     .set_local_variable(name.as_str(), infer_type_for_expression(value, context).0);

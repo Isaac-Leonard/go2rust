@@ -49,7 +49,8 @@ pub fn infer_type_for_expression(expr: &Expression, context: &Context) -> (GoTyp
                         }
                     }
                     Field::Embedded(embedded_field) => {
-                        todo!("Cannot yet promote embedded struct fields")
+                        eprintln!("Warning: Cannot yet promote embedded struct fields");
+                        return (GoType::Unknown, context);
                     }
                 }
             }
@@ -81,9 +82,12 @@ pub fn infer_type_for_expression(expr: &Expression, context: &Context) -> (GoTyp
                 GoType::Declared(Type::Name(NameType::Ident(ident.clone()))),
                 context.clone(),
             ),
-            _ => unreachable!(
-                "Cannot yet infer types for non fully specified types, got {composite_lit:?}"
-            ),
+            _ => {
+                eprintln!(
+                    "Warning: Cannot yet infer types for non fully specified types, got {composite_lit:?}"
+                );
+                (GoType::Unknown, context.clone())
+            }
         },
         Expression::List(expressions) => todo!(),
         Expression::Operation(op) => infer_type_for_operation(op, context),
@@ -108,7 +112,10 @@ pub fn infer_type_for_call(call: &Call, context: &Context) -> (GoType, Context) 
                 })
                 .collect::<Vec<_>>();
             let typ = if result.is_empty() {
-                unreachable!["Attempted to infer type of call to function with no return type"]
+                eprintln![
+                    "Warning: Attempted to infer type of call to function with no return type"
+                ];
+                return (GoType::Unknown, context.clone());
             } else if result.len() == 1 {
                 GoType::Declared(result[0].clone())
             } else {
@@ -118,7 +125,8 @@ pub fn infer_type_for_call(call: &Call, context: &Context) -> (GoType, Context) 
         }
         GoType::Unknown => (GoType::Unknown, context),
         other => {
-            unreachable!("Attempted to infer call type of a non-function, got: {other:?}")
+            eprintln!("Warning: Attempted to infer call type of a non-function, got: {other:?}");
+            (GoType::Unknown, context)
         }
     }
 }
@@ -127,7 +135,10 @@ fn resolve_struct_fields_for_go_type(typ: GoType, context: &Context) -> (Vec<Fie
     match typ {
         GoType::Declared(typ) => resolve_struct_fields_for_type(typ, context),
         GoType::Pointer(ptr_type) => resolve_struct_fields_for_go_type(*ptr_type, context),
-        _ => unreachable!("Attempted to access field of non struct type, got type: {typ:?}"),
+        _ => {
+            eprintln!("Warning: Attempted to access field of non struct type, got type: {typ:?}");
+            (vec![], context.clone())
+        }
     }
 }
 
@@ -144,7 +155,10 @@ fn resolve_struct_fields_for_type(typ: Type, context: &Context) -> (Vec<FieldDec
         Type::Instantiated(instantiated_type) => {
             todo!("Cannot yet infer types from type arguments")
         }
-        _ => unreachable!("Attempted to access field of non struct type, got type: {typ:?}"),
+        _ => {
+            eprintln!("Warning: Attempted to access field of non struct type, got type: {typ:?}");
+            return (vec![], context.clone());
+        }
     }
 }
 
@@ -203,7 +217,10 @@ pub fn infer_type_for_operation(op: &Operation, context: &Context) -> (GoType, C
             }
         }
         Operator::Rem => (GoType::Basic(BasicType::Int), context.clone()),
-        Operator::Arrow => todo!("Cannot yet infer types for channel operations"),
+        Operator::Arrow => {
+            eprintln!("Warning: Cannot yet infer types for channel operations");
+            (GoType::Unknown, context.clone())
+        }
         other => {
             unreachable!["Found unexpected operator type during type inference, got {other:?}"]
         }
