@@ -131,7 +131,10 @@ pub fn infer_type_for_call(call: &Call, context: &Context) -> (GoType, Context) 
     }
 }
 
-fn resolve_struct_fields_for_go_type(typ: GoType, context: &Context) -> (Vec<FieldDecl>, Context) {
+pub fn resolve_struct_fields_for_go_type(
+    typ: GoType,
+    context: &Context,
+) -> (Vec<FieldDecl>, Context) {
     match typ {
         GoType::Declared(typ) => resolve_struct_fields_for_type(typ, context),
         GoType::Pointer(ptr_type) => resolve_struct_fields_for_go_type(*ptr_type, context),
@@ -142,7 +145,7 @@ fn resolve_struct_fields_for_go_type(typ: GoType, context: &Context) -> (Vec<Fie
     }
 }
 
-fn resolve_struct_fields_for_type(typ: Type, context: &Context) -> (Vec<FieldDecl>, Context) {
+pub fn resolve_struct_fields_for_type(typ: Type, context: &Context) -> (Vec<FieldDecl>, Context) {
     match typ {
         Type::Struct(struct_type) => (struct_type.fields, context.clone()),
         Type::Paren(ParenType { typ }) | Type::Pointer(PointerType { typ }) => {

@@ -2,19 +2,22 @@ use gosyn::token::LitKind;
 
 use crate::{
     ast::{
-        ArrayType, BasicLit, Call, CompositeLit, Element, Expression, FuncLit, Ident, Index,
-        KeyedElement, LiteralValue, MapType, Selector, Slice, SliceType, Type,
+        ArrayType, BasicLit, Call, CompositeLit, Element, Expression, Field, FuncLit, Ident, Index,
+        KeyedElement, LiteralValue, MapType, NameType, Selector, Slice, SliceType, Type,
     },
     transform::{
         statements::convert_block_stmt,
         types::{WithExtraTypeDecls, convert_unnamed_type},
     },
-    type_inference::Context,
+    type_inference::{
+        Context, GoType, resolve_struct_fields_for_go_type, resolve_struct_fields_for_type,
+    },
 };
 
 use super::transform_ident;
 
 fn convert_function_literal(func: &FuncLit, context: &mut Context) -> String {
+    let mut context = &mut context.next_scope().unwrap();
     let mut extras = vec![];
     let mut params = vec![];
     for param in &func.typ.params {
@@ -91,13 +94,27 @@ fn convert_function_literal(func: &FuncLit, context: &mut Context) -> String {
 }
 
 fn convert_struct_literal(name: &str, values: &LiteralValue, context: &mut Context) -> String {
+    let struct_type = context.get_type_or_unknown(name);
+    let field_types = resolve_struct_fields_for_go_type(struct_type.0, &struct_type.1);
     let mut fields = vec![];
     // If we can't determine names for fields then we will call `::new` on the struct instead passing the given fields as arguments
     let mut unnamed_fields = false;
-    for KeyedElement { key, val } in &values.values {
+    for (i, KeyedElement { key, val }) in values.values.iter().enumerate() {
         // We really should be checking that this is an identifier but we assume we are converting valid code.
         let key = key.as_ref().map(|key| convert_element(key, context));
-        let val = convert_element(val, context);
+        let val = match val {
+            Element::Expr(expr) => convert_expr(expr, context),
+            Element::LitValue(lit_value) => match &field_types.0[i].field {
+                Field::Named(named_field) => convert_composite_literal(
+                    &CompositeLit {
+                        typ: Box::new(Expression::Type(named_field.typ.clone())),
+                        val: lit_value.clone(),
+                    },
+                    context,
+                ),
+                Field::Embedded(embedded_field) => convert_lit_value(lit_value, context),
+            },
+        };
         if key.is_none() {
             unnamed_fields = true;
         }
@@ -171,7 +188,9 @@ fn convert_slice_literal(slice: &SliceType, val: &LiteralValue, context: &mut Co
 
 fn convert_composite_literal(lit: &CompositeLit, context: &mut Context) -> String {
     match &*lit.typ {
-        Expression::Ident(name) => convert_struct_literal(&name.name, &lit.val, context),
+        Expression::Ident(name) | Expression::Type(Type::Name(NameType::Ident(name))) => {
+            convert_struct_literal(&name.name, &lit.val, context)
+        }
         Expression::Type(Type::Map(map)) => convert_map_literal(map, &lit.val, context),
         Expression::Type(Type::Array(arr)) => convert_array_literal(arr, &lit.val, context),
         Expression::Type(Type::Slice(slice)) => convert_slice_literal(slice, &lit.val, context),
@@ -184,32 +203,34 @@ fn convert_composite_literal(lit: &CompositeLit, context: &mut Context) -> Strin
 fn convert_element(element: &Element, context: &mut Context) -> String {
     match element {
         Element::Expr(expr) => convert_expr(expr, context),
-        Element::LitValue(lit_value) => {
-            let mut elements = vec![];
-            let mut keyed = false;
-            for KeyedElement { key, val } in &lit_value.values {
-                let element = convert_element(val, context);
-                let key = if let Some(key) = key {
-                    keyed = true;
-                    let key = convert_element(key, context);
-                    format!("{key}: ")
-                } else {
-                    String::new()
-                };
-                elements.push(format!("{key}{element}"));
-            }
-            let elements = if keyed {
-                elements.join(",\n")
-            } else {
-                elements.join(", ")
-            };
+        Element::LitValue(lit_value) => convert_lit_value(lit_value, context),
+    }
+}
 
-            if keyed {
-                format!("hash_map!{{\n{elements}\n}}")
-            } else {
-                format!("vec![{elements}]")
-            }
-        }
+fn convert_lit_value(lit_value: &LiteralValue, context: &mut Context) -> String {
+    let mut elements = vec![];
+    let mut keyed = false;
+    for KeyedElement { key, val } in &lit_value.values {
+        let element = convert_element(val, context);
+        let key = if let Some(key) = key {
+            keyed = true;
+            let key = convert_element(key, context);
+            format!("{key}: ")
+        } else {
+            String::new()
+        };
+        elements.push(format!("{key}{element}"));
+    }
+    let elements = if keyed {
+        elements.join(",\n")
+    } else {
+        elements.join(", ")
+    };
+
+    if keyed {
+        format!("hash_map!{{\n{elements}\n}}")
+    } else {
+        format!("vec![{elements}]")
     }
 }
 

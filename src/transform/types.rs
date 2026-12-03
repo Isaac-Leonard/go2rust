@@ -106,7 +106,12 @@ fn convert_interface(
             _ => None,
         })
         .map(|method| {
-            convert_function_signature(method.name.name.as_str(), &None, &method.typ, context) + ";"
+            convert_function_signature(
+                method.name.name.as_str(),
+                &None,
+                &method.typ,
+                &mut context.next_scope().unwrap(),
+            ) + ";"
         })
         .collect::<Vec<_>>()
         .join("\n");
@@ -160,7 +165,9 @@ pub fn convert_unnamed_type(typ: &Type, context: &mut Context) -> WithExtraTypeD
             let typ = format!("({typ})");
             WithExtraTypeDecls { typ, extras }
         }
-        Type::Function(func_type) => convert_func_type(func_type, context),
+        Type::Function(func_type) => {
+            convert_func_type(func_type, &mut context.next_scope().unwrap())
+        }
         Type::Channel(channel_type) => {
             let WithExtraTypeDecls { typ, extras } =
                 convert_unnamed_type(&channel_type.typ, context);

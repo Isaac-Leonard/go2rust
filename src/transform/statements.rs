@@ -68,7 +68,7 @@ fn convert_short_variable_decl(decl: &ShortVarDecl, context: &mut Context) -> St
 pub fn convert_stmt(stmt: &Statement, context: &mut Context) -> String {
     match stmt {
         Statement::Expr(expr) => convert_expr(&expr.expr, context),
-        Statement::Block(block) => convert_block_stmt(block, context),
+        Statement::Block(block) => convert_block_stmt(block, &mut context.next_scope().unwrap()),
         Statement::Return(ret) => match ret.ret.as_slice() {
             [] => "return;".to_string(),
             [expr] => {
@@ -148,10 +148,15 @@ pub fn convert_block_stmt(block: &BlockStmt, context: &mut Context) -> String {
 }
 
 fn convert_if_stmt(if_stmt: &IfStmt, context: &mut Context) -> String {
-    let cond = convert_expr(&if_stmt.cond, context);
-    let body = convert_block_stmt(&if_stmt.body, context);
+    let mut init_context = &mut if if_stmt.init.is_some() {
+        context.next_scope().unwrap()
+    } else {
+        context.clone()
+    };
+    let cond = convert_expr(&if_stmt.cond, init_context);
+    let body = convert_block_stmt(&if_stmt.body, &mut init_context.next_scope().unwrap());
     let else_ = if let Some(else_) = &if_stmt.else_ {
-        let else_ = convert_stmt(else_, context);
+        let else_ = convert_stmt(else_, init_context);
         // The else statement is either an if statement or a block statement so the formatting will work the same in rust as it will for go with braces and we don't need to do anything special.
         format!(" else {else_}")
     } else {
@@ -159,7 +164,7 @@ fn convert_if_stmt(if_stmt: &IfStmt, context: &mut Context) -> String {
     };
 
     if let Some(init) = &if_stmt.init {
-        let init = convert_stmt(init, context);
+        let init = convert_stmt(init, init_context);
 
         // We must put the init statement and following if block in it's own scope as variables declared in go init statements are local to the scope of the if statement they are declared for, hence the extra surrounding braces.
         format!("{{\n{init}\nif {cond} {body}{else_}\n}}")
@@ -169,6 +174,7 @@ fn convert_if_stmt(if_stmt: &IfStmt, context: &mut Context) -> String {
 }
 
 fn convert_for_stmt(for_stmt: &ForStmt, context: &mut Context) -> String {
+    let context = &mut context.next_scope().unwrap();
     let (loop_keyword, condition) = if let Some(cond) = &for_stmt.cond {
         ("while", convert_stmt(cond, context))
     } else {
@@ -195,6 +201,8 @@ fn convert_for_stmt(for_stmt: &ForStmt, context: &mut Context) -> String {
 }
 
 fn convert_range_stmt(range_stmt: &RangeStmt, context: &mut Context) -> String {
+    let expr = convert_expr(&range_stmt.expr, context);
+    let context = &mut context.next_scope().unwrap();
     let key = range_stmt
         .key
         .as_ref()
@@ -211,7 +219,6 @@ fn convert_range_stmt(range_stmt: &RangeStmt, context: &mut Context) -> String {
         (None, None) => panic!("Cannot have range loop without a key or value"),
     };
 
-    let expr = convert_expr(&range_stmt.expr, context);
     let body = convert_block_stmt(&range_stmt.body, context);
 
     // TODO We need to find a way to assign the variables outside of the loop scope if a simple "=" operator is used instead of ":=" for the range expression.
@@ -234,6 +241,7 @@ fn convert_branch_stmt(branch: &BranchStmt) -> String {
 }
 
 fn convert_expr_switch_stmt(switch: &ExprSwitchStmt, context: &mut Context) -> String {
+    let mut context = &mut context.next_scope().unwrap();
     let convert_to_if = switch.tag.is_none()
         || !switch.block.body.iter().all(|case| {
             case.list
@@ -249,6 +257,7 @@ fn convert_expr_switch_stmt(switch: &ExprSwitchStmt, context: &mut Context) -> S
             .unwrap_or_else(|| "true".to_string());
         let mut cases = vec![];
         for case in &switch.block.body {
+            let context = &mut context.next_scope().unwrap();
             let conditions = case
                 .list
                 .iter()
@@ -276,6 +285,7 @@ fn convert_expr_switch_stmt(switch: &ExprSwitchStmt, context: &mut Context) -> S
         let tag = convert_expr(tag, context);
         let mut cases = vec![];
         for case in &switch.block.body {
+            let context = &mut context.next_scope().unwrap();
             let conditions = case
                 .list
                 .iter()

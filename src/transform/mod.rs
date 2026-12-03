@@ -65,6 +65,10 @@ pub fn transform_ident(ident: &Ident) -> String {
 fn convert_type_decl(type_d: &Decl<TypeSpec>, context: &mut Context) -> String {
     let mut type_decls = vec![];
     for spec in &type_d.specs {
+        if !spec.params.is_empty() {
+            // TODO We need to put these parameters into the outputed type definition.
+            context.next_scope().unwrap();
+        };
         type_decls.extend(convert_named_type(
             &transform_ident(&spec.name),
             &spec.typ,
@@ -133,8 +137,13 @@ pub fn convert_variable_decl(var_decl: &Decl<VarSpec>, context: &mut Context) ->
 }
 
 fn convert_function(func: &FuncDecl, context: &mut Context) -> String {
-    let signature =
-        convert_function_signature(&transform_ident(&func.name), &func.recv, &func.typ, context);
+    let mut context = &mut context.next_scope().unwrap();
+    let signature = convert_function_signature(
+        &transform_ident(&func.name),
+        &func.recv,
+        &func.typ,
+        &mut context,
+    );
     let recv = &func.recv;
 
     let func = if let Some(body) = &func.body {
@@ -272,7 +281,10 @@ mod tests {
     use gosyn::Parser;
 
     use super::convert_ast;
-    use crate::{Context, type_inference::Scope};
+    use crate::{
+        Context,
+        type_inference::{Scope, find_use_idents},
+    };
 
     /// Transforms the golang string into rust then asserts that it is exactly equal to the given rust string.
     fn assert_transformation(golang: &str, rust: &str) {
@@ -280,10 +292,16 @@ mod tests {
         let file = parser
             .parse_file()
             .inspect_err(|e| eprintln!("{e:?}"))
-            .unwrap();
-        let scope = Scope::new_universe();
-        let res =
-            convert_ast(file.into(), &mut Context::new(Rc::new(RefCell::new(scope)))).unwrap();
+            .unwrap()
+            .into();
+        let mut scope = find_use_idents(&file);
+        let res = convert_ast(
+            file,
+            &mut Context::new(Rc::new(RefCell::new(scope)))
+                .next_scope()
+                .unwrap(),
+        )
+        .unwrap();
         assert_eq!(res, rust);
     }
 
@@ -1118,5 +1136,13 @@ mod tests {
     #[test]
     fn transform_dec_statement() {
         assert_transformation("package main;\nfunc test () {i--}", "fn test(){\ni -= 1\n}");
+    }
+
+    #[test]
+    fn transform_nested_struct_initialisation() {
+        assert_transformation(
+            "package main;\ntype inner struct{inner_key string}\ntype outter struct{outter_key inner}\nfunc test () {test:=outter{outter_key :{inner_key :\"hello\"}}}",
+            "struct inner{\ninner_key: string,\n}\nstruct outter{\noutter_key: inner,\n}\nfn test(){\nlet mut test = outter {\noutter_key: inner {\ninner_key: \"hello\",\n},\n};\n}",
+        );
     }
 }
