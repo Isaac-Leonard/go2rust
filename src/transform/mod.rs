@@ -14,7 +14,7 @@ use crate::{
         Call, ConstSpec, Decl, Declaration, Expression, File, FuncDecl, FuncType, Ident, Import,
         ParameterSpec, Type, TypeSpec, VarSpec,
     },
-    type_inference::{Context, is_iota_generator},
+    type_inference::{Context, GoType, is_iota_generator},
 };
 
 pub fn convert_ast(file: File, context: &mut Context) -> Result<String, String> {
@@ -106,10 +106,16 @@ pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -
             && let [Expression::Ident(name)] = args.as_slice()
             && name.as_str() == "iota"
         {
-            let typ = const_decl.specs[0].typ.clone().unwrap();
-            let typ = convert_unnamed_type(&typ, context).add_to(&mut extras);
-            let typ = format!(": {typ}");
             let func = convert_expr(&func, context);
+            let (typ, mut context) = const_decl.specs[0]
+                .typ
+                .clone()
+                .map(|typ| (GoType::Declared(typ), context.clone()))
+                .unwrap_or_else(|| {
+                    context.get_variable_or_unknown(const_decl.specs[0].name[0].as_str())
+                });
+            let typ = convert_go_type(typ, &mut context).add_to(&mut extras);
+            let typ = format!(": {typ}");
             return const_decl
                 .specs
                 .iter()
