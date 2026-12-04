@@ -1145,4 +1145,12 @@ mod tests {
             "struct inner{\ninner_key: string,\n}\nstruct outter{\noutter_key: inner,\n}\nfn test(){\nlet mut test = outter {\noutter_key: inner {\ninner_key: \"hello\",\n},\n};\n}",
         );
     }
+
+    #[test]
+    fn transform_implicit_struct_initialisation_in_array_literal() {
+        assert_transformation(
+            "package main;\ntype inner struct{inner_key string}\nfunc test () {test:=[1]inner{{inner_key :\"hello\"}}}",
+            "struct inner{\ninner_key: string,\n}\nfn test(){\nlet mut test = {\nlet array: [inner; 1] = [inner {\ninner_key: \"hello\",\n}];\narray\n};\n}",
+        );
+    }
 }

@@ -145,8 +145,26 @@ fn convert_map_literal(map: &MapType, val: &LiteralValue, context: &mut Context)
     let mut contents = vec![];
     for KeyedElement { key, val } in &val.values {
         let key = key.as_ref().expect("unkeyed map found");
-        let key = convert_element(key, context);
-        let val = convert_element(val, context);
+        let key = match key {
+            Element::Expr(expr) => convert_expr(expr, context),
+            Element::LitValue(lit_value) => convert_composite_literal(
+                &CompositeLit {
+                    typ: Box::new(Expression::Type(*map.key.clone())),
+                    val: lit_value.clone(),
+                },
+                context,
+            ),
+        };
+        let val = match val {
+            Element::Expr(expr) => convert_expr(expr, context),
+            Element::LitValue(lit_value) => convert_composite_literal(
+                &CompositeLit {
+                    typ: Box::new(Expression::Type(*map.val.clone())),
+                    val: lit_value.clone(),
+                },
+                context,
+            ),
+        };
         contents.push((key, val));
     }
     let contents = contents
@@ -166,7 +184,16 @@ fn convert_array_literal(arr: &ArrayType, val: &LiteralValue, context: &mut Cont
             unimplemented!("keyed array or slice literals are not supported")
         }
 
-        let val = convert_element(val, context);
+        let val = match val {
+            Element::Expr(expr) => convert_expr(expr, context),
+            Element::LitValue(lit_value) => convert_composite_literal(
+                &CompositeLit {
+                    typ: Box::new(Expression::Type(*arr.typ.clone())),
+                    val: lit_value.clone(),
+                },
+                context,
+            ),
+        };
         elements.push(val);
     }
     let elements = elements.join(", ");
