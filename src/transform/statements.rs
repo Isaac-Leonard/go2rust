@@ -106,7 +106,7 @@ pub fn convert_stmt(stmt: &Statement, context: &mut Context) -> String {
         Statement::Declaration(decl) => match decl {
             DeclStmt::Type(typ_decl) => convert_type_decl(typ_decl, context),
             DeclStmt::Const(const_decl) => convert_const_decl(const_decl, context),
-            DeclStmt::Variable(var_decl) => convert_variable_decl(var_decl, context),
+            DeclStmt::Variable(var_decl) => convert_variable_decl(var_decl, false, context),
         },
         Statement::ShortVarDecl(decl) => convert_short_variable_decl(decl, context),
         Statement::If(if_stmt) => convert_if_stmt(if_stmt, context),

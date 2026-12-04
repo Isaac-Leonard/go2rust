@@ -42,7 +42,7 @@ fn convert_decl(decl: &Declaration, context: &mut Context) -> Result<String, Str
         Declaration::Type(type_decl) => Ok(convert_type_decl(type_decl, context)),
         Declaration::Function(func_decl) => Ok(convert_function(func_decl, context)),
         Declaration::Const(const_decl) => Ok(convert_const_decl(const_decl, context)),
-        Declaration::Variable(var_decl) => Ok(convert_variable_decl(var_decl, context)),
+        Declaration::Variable(var_decl) => Ok(convert_variable_decl(var_decl, true, context)),
     }
 }
 
@@ -124,7 +124,11 @@ pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -
 /// Multi variable declarations are split into multiple single variable declarations in rust.
 ///
 /// Note This does not yet output declarations for anonymous types.
-pub fn convert_variable_decl(var_decl: &Decl<VarSpec>, context: &mut Context) -> String {
+pub fn convert_variable_decl(
+    var_decl: &Decl<VarSpec>,
+    global: bool,
+    context: &mut Context,
+) -> String {
     let mut extras = vec![];
     let mut declarations = vec![];
     for spec in &var_decl.specs {
@@ -141,7 +145,12 @@ pub fn convert_variable_decl(var_decl: &Decl<VarSpec>, context: &mut Context) ->
         for (name, value) in spec.name.iter().zip(spec.values.iter()) {
             let name = transform_ident(name);
             let value = convert_expr(value, context);
-            declarations.push(format!("static mut {name}{typ} = {value};"))
+            let rust_decl = if global {
+                format!("static mut {name}{typ} = {value};")
+            } else {
+                format!("let mut {name}{typ} = {value};")
+            };
+            declarations.push(rust_decl)
         }
     }
 
@@ -918,6 +927,38 @@ mod tests {
         assert_transformation(
             "package main;\nconst ( PI float64=3.1415\ntau = 6.2832 )",
             "const PI: float64 = 3.1415;\nconst tau: float = 6.2832;",
+        );
+    }
+
+    #[test]
+    fn transform_var_decl_single_with_type() {
+        assert_transformation(
+            "package main;\nvar PI float64=3.1415",
+            "static mut PI: float64 = 3.1415;",
+        );
+    }
+
+    #[test]
+    fn transform_var_decl_single_without_type() {
+        assert_transformation(
+            "package main;\nvar PI =3.1415",
+            "static mut PI: _ = 3.1415;",
+        );
+    }
+
+    #[test]
+    fn transform_var_decl_single_with_type_in_function() {
+        assert_transformation(
+            "package main;\nfunc test(){\nvar PI float64=3.1415\n}",
+            "fn test(){\nlet mut PI: float64 = 3.1415;\n}",
+        );
+    }
+
+    #[test]
+    fn transform_var_decl_single_without_type_in_function() {
+        assert_transformation(
+            "package main;\nfunc test(){var PI =3.1415}",
+            "fn test(){\nlet mut PI: _ = 3.1415;\n}",
         );
     }
 
