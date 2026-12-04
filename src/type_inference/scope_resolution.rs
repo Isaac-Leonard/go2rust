@@ -506,20 +506,40 @@ pub mod test {
     }
 
     #[test]
-    fn file_with_one_type_decl() {
+    fn file_with_one_nonalias_type_decl() {
         let scope = get_scope_for("package main\ntype id int");
         assert_eq!(scope.sub_scopes.len(), 1);
-        assert_eq!(scope.sub_scopes[0].borrow().types.len(), 1);
+        let file_scope = scope.sub_scopes[0].borrow();
+        assert_eq!(file_scope.types.len(), 1);
         assert_matches!(
-            scope.sub_scopes[0].borrow().get_type("id").unwrap(),
+            file_scope.get_type("id").unwrap(),
             GoType::Declared(Type::Name(NameType::Ident(name))) if name.name.as_str()=="int"        );
-        assert_eq!(scope.sub_scopes[0].borrow().variables.len(), 0);
-        assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 0);
+        assert_eq!(file_scope.variables.len(), 1);
+        assert_eq!(file_scope.sub_scopes.len(), 0);
     }
 
     #[test]
-    fn file_with_two_type_decls() {
+    fn file_with_two_nonalias_type_decls() {
         let scope = get_scope_for("package main\ntype id int\ntype test string");
+        assert_eq!(scope.sub_scopes.len(), 1);
+        let file_scope = scope.sub_scopes[0].borrow();
+        assert_eq!(file_scope.types.len(), 2);
+        assert_matches!(
+            file_scope.get_type("id").unwrap(),
+            GoType::Declared(Type::Name(NameType::Ident(name))) if name.name.as_str()=="int"
+        );
+
+        assert_matches!(
+            file_scope.get_type("test").unwrap(),
+            GoType::Declared(Type::Name(NameType::Ident(name))) if name.name.as_str()=="string"
+        );
+        assert_eq!(file_scope.variables.len(), 2);
+        assert_eq!(file_scope.sub_scopes.len(), 0);
+    }
+
+    #[test]
+    fn file_with_two_alias_type_decls() {
+        let scope = get_scope_for("package main\ntype id = int\ntype test = string");
         assert_eq!(scope.sub_scopes.len(), 1);
         assert_eq!(scope.sub_scopes[0].borrow().types.len(), 2);
         assert_matches!(
@@ -639,37 +659,21 @@ pub mod test {
     fn file_with_function_decl_with_named_arguments_and_named_result() {
         let scope = get_scope_for("package main\nfunc test (first, last name) (age int)");
         assert_eq!(scope.sub_scopes.len(), 1);
-        assert_eq!(scope.sub_scopes[0].borrow().types.len(), 0);
-        assert_eq!(scope.sub_scopes[0].borrow().variables.len(), 1);
+        let file_scope = scope.sub_scopes[0].borrow();
+        assert_eq!(file_scope.types.len(), 0);
+        assert_eq!(file_scope.variables.len(), 1);
         assert_matches!(
-            scope.sub_scopes[0].borrow().get_variable("test").unwrap(),
+            file_scope.get_variable("test").unwrap(),
             GoType::Function(_)
         );
 
-        assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 1);
+        assert_eq!(file_scope.sub_scopes.len(), 1);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .types
-                .len(),
-            0
-        );
+        let func_scope = file_scope.sub_scopes[0].borrow();
+        assert_eq!(func_scope.types.len(), 0);
         // 2 named params + 1 named result
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .variables
-                .len(),
-            3
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes
-                .len(),
-            0
-        );
+        assert_eq!(func_scope.variables.len(), 3);
+        assert_eq!(func_scope.sub_scopes.len(), 0);
     }
 
     #[test]
@@ -863,42 +867,26 @@ pub mod test {
     fn file_with_function_decl_with_type_decl() {
         let scope = get_scope_for("package main\nfunc test(){\ntype name string}");
         assert_eq!(scope.sub_scopes.len(), 1);
-        assert_eq!(scope.sub_scopes[0].borrow().types.len(), 0);
-        assert_eq!(scope.sub_scopes[0].borrow().variables.len(), 1);
+        let file_scope = scope.sub_scopes[0].borrow();
+        assert_eq!(file_scope.types.len(), 0);
+        assert_eq!(file_scope.variables.len(), 1);
         assert_matches!(
-            scope.sub_scopes[0].borrow().get_variable("test").unwrap(),
+            file_scope.get_variable("test").unwrap(),
             GoType::Function(_)
         );
 
-        assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 1);
+        assert_eq!(file_scope.sub_scopes.len(), 1);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .types
-                .len(),
-            1
-        );
+        let func_scope = file_scope.sub_scopes[0].borrow();
+        assert_eq!(func_scope.types.len(), 1);
         assert_matches!(
-             &scope.sub_scopes[0].borrow().sub_scopes[0].borrow().get_type("name").unwrap(),
+            func_scope.get_type("name").unwrap(),
             GoType::Declared(Type::Name(NameType::Ident(name))) if name.name.as_str() == "string"
         );
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .variables
-                .len(),
-            0
-        );
+        assert_eq!(func_scope.variables.len(), 1);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes
-                .len(),
-            0
-        );
+        assert_eq!(func_scope.sub_scopes.len(), 0);
     }
 
     #[test]
