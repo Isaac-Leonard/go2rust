@@ -149,7 +149,7 @@ pub fn convert_variable_decl(var_decl: &Decl<VarSpec>, context: &mut Context) ->
 
 fn convert_function(func: &FuncDecl, context: &mut Context) -> String {
     let mut context = &mut context.next_scope().unwrap();
-    let signature = convert_function_signature(
+    let (signature, initialisation_code) = convert_function_signature(
         &transform_ident(&func.name),
         &func.recv,
         &func.typ,
@@ -158,7 +158,8 @@ fn convert_function(func: &FuncDecl, context: &mut Context) -> String {
     let recv = &func.recv;
 
     let func = if let Some(body) = &func.body {
-        let statements = convert_block_stmt(body, context);
+        let mut statements = convert_block_stmt(body, context);
+        statements.insert_str(1, initialisation_code.as_str());
         // Note that `convert_block_stmt` wraps the block in braces so we don't need to wrap the body of the function in braces here
         format!("{signature}{statements}")
     } else {
@@ -180,12 +181,13 @@ fn convert_function(func: &FuncDecl, context: &mut Context) -> String {
     }
 }
 
+// Returns the rust function signature as the first argument and any code that needs to be inserted at the top of the function scope for the second argument, such as variable declarations from named_returns.
 pub fn convert_function_signature(
     name: &str,
     recv: &Option<Vec<ParameterSpec>>,
     func: &FuncType,
     context: &mut Context,
-) -> String {
+) -> (String, String) {
     let mut type_params = vec![];
     let mut extras = vec![];
     for arg in &func.typ_params {
@@ -256,7 +258,7 @@ pub fn convert_function_signature(
     let params = params.join(", ");
 
     let mut result = vec![];
-
+    let mut initialisation = vec![];
     for res in &func.result {
         let WithExtraTypeDecls {
             typ,
@@ -267,8 +269,10 @@ pub fn convert_function_signature(
         if res.identifiers.is_empty() {
             result.push(typ.clone());
         } else {
-            for _name in &res.identifiers {
+            for name in &res.identifiers {
+                let name = name.as_str();
                 result.push(typ.clone());
+                initialisation.push(format!("\nlet mut {name}: {typ} = Default::default();"));
             }
         }
     }
@@ -282,7 +286,10 @@ pub fn convert_function_signature(
         }
     };
 
-    format!("fn {name}{type_params}({params}){result}")
+    (
+        format!("fn {name}{type_params}({params}){result}"),
+        initialisation.join(""),
+    )
 }
 
 #[cfg(test)]
@@ -430,7 +437,7 @@ mod tests {
     fn transform_func_decl_with_no_params_and_single_named_result() {
         assert_transformation(
             "package main;\nfunc test ()(name string) {}",
-            "fn test()->string{\n\n}",
+            "fn test()->string{\nlet mut name: string = Default::default();\n\n}",
         );
     }
 
@@ -438,7 +445,7 @@ mod tests {
     fn transform_func_decl_with_no_params_and_multi_named_single_type_result() {
         assert_transformation(
             "package main;\nfunc test ()(first, last string) {}",
-            "fn test()->(string, string){\n\n}",
+            "fn test()->(string, string){\nlet mut first: string = Default::default();\nlet mut last: string = Default::default();\n\n}",
         );
     }
 
@@ -534,7 +541,7 @@ mod tests {
     fn transform_func_with_return_statement_named_multi() {
         assert_transformation(
             "package main;\nfunc test ()(count int, err error){a+b;return count, error}",
-            "fn test()->(int, error){\na + b;\nreturn (count, error);\n}",
+            "fn test()->(int, error){\nlet mut count: int = Default::default();\nlet mut err: error = Default::default();\na + b;\nreturn (count, error);\n}",
         );
     }
 

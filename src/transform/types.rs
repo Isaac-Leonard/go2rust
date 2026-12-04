@@ -126,7 +126,8 @@ fn convert_interface(
                 &None,
                 &method.typ,
                 &mut context.next_scope().unwrap(),
-            ) + ";"
+            )
+            .0 + ";"
         })
         .collect::<Vec<_>>()
         .join("\n");
