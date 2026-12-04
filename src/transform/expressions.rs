@@ -277,7 +277,17 @@ pub fn convert_call(call: &Call, context: &mut Context) -> String {
     // TODO Handle passing variadic arguments.
     // TODO Handle passing rest arguments.
     // TODO handle builtins
-    let func = convert_expr(&call.func, context);
+
+    // We attempt to catch type conversions here and replace them with the standard rust equivalent.
+    let func = if let Expression::Ident(name) = call.func.as_ref()
+        && context.get_variable_or(name.as_str()).is_none()
+        && context.get_type(name.as_str()).is_some()
+    {
+        let name = name.as_str();
+        format!("{name}::from")
+    } else {
+        convert_expr(&call.func, context)
+    };
     if call.dots {
         // unimplemented!("Cannot flatten rest arguments yet");
     }
