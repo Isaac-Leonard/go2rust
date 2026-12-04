@@ -156,7 +156,8 @@ pub fn resolve_struct_fields_for_type(typ: Type, context: &Context) -> (Vec<Fiel
             resolve_struct_fields_for_go_type(typ, &context)
         }
         Type::Instantiated(instantiated_type) => {
-            todo!("Cannot yet infer types from type arguments")
+            eprintln!("Cannot yet infer types from type arguments");
+            (vec![], context.clone())
         }
         _ => {
             eprintln!("Warning: Attempted to access field of non struct type, got type: {typ:?}");
