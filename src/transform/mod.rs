@@ -11,10 +11,10 @@ use types::{
 
 use crate::{
     ast::{
-        ConstSpec, Decl, Declaration, File, FuncDecl, FuncType, Ident, Import, ParameterSpec, Type,
-        TypeSpec, VarSpec,
+        Call, ConstSpec, Decl, Declaration, Expression, File, FuncDecl, FuncType, Ident, Import,
+        ParameterSpec, Type, TypeSpec, VarSpec,
     },
-    type_inference::Context,
+    type_inference::{Context, is_iota_generator},
 };
 
 pub fn convert_ast(file: File, context: &mut Context) -> Result<String, String> {
@@ -85,6 +85,42 @@ fn convert_type_decl(type_d: &Decl<TypeSpec>, context: &mut Context) -> String {
 pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -> String {
     let mut extras = vec![];
     let mut declarations = vec![];
+    if is_iota_generator(const_decl, context) {
+        // TODO We should probably be converting these to rust enums but there's currently not a clean way to do it.
+        if let [Expression::Ident(name)] = &const_decl.specs[0].values.as_slice()
+            && name.as_str() == "iota"
+        {
+            let typ = const_decl.specs[0].typ.clone().unwrap();
+            let typ = convert_unnamed_type(&typ, context).add_to(&mut extras);
+            let typ = format!(": {typ}");
+            return const_decl
+                .specs
+                .iter()
+                .flat_map(|spec| spec.name.iter().map(|ident| ident.as_str()))
+                .enumerate()
+                .map(|(value, name)| format!("const {name}{typ} = {value};"))
+                .collect::<Vec<_>>()
+                .join("\n");
+        }
+        if let [Expression::Call(Call { args, func, .. })] = &const_decl.specs[0].values.as_slice()
+            && let [Expression::Ident(name)] = args.as_slice()
+            && name.as_str() == "iota"
+        {
+            let typ = const_decl.specs[0].typ.clone().unwrap();
+            let typ = convert_unnamed_type(&typ, context).add_to(&mut extras);
+            let typ = format!(": {typ}");
+            let func = convert_expr(&func, context);
+            return const_decl
+                .specs
+                .iter()
+                .flat_map(|spec| spec.name.iter().map(|ident| ident.as_str()))
+                .enumerate()
+                .map(|(value, name)| format!("const {name}{typ} = {func}({value});"))
+                .collect::<Vec<_>>()
+                .join("\n");
+        }
+    }
+
     for spec in &const_decl.specs {
         let typ = if let Some(typ) = &spec.typ {
             let WithExtraTypeDecls {
@@ -936,6 +972,14 @@ mod tests {
         assert_transformation(
             "package main;\nconst ( PI float64=3.1415\ntau = 6.2832 )",
             "const PI: float64 = 3.1415;\nconst tau: float = 6.2832;",
+        );
+    }
+
+    #[test]
+    fn transforms_const_iota_generator() {
+        assert_transformation(
+            "package main\ntype day int\nconst (\nmonday day=iota\ntuesday\nwednesday\n)",
+            "struct day(int);\nconst monday: day = 0;\nconst tuesday: day = 1;\nconst wednesday: day = 2;",
         );
     }
 

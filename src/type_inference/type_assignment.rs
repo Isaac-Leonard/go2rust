@@ -434,19 +434,17 @@ fn infer_types_for_const_decl(decl: &Decl<ConstSpec>, context: &mut Context) {
     }
 }
 
-fn is_iota_generator(decl: &Decl<ConstSpec>, context: &mut Context) -> bool {
+pub fn is_iota_generator(decl: &Decl<ConstSpec>, context: &mut Context) -> bool {
     if !decl.specs[0].values.len() == 1 {
         return false;
     }
-    if !matches! (&decl.specs[0].values[0], Expression::Ident(ident) if ident.as_str()=="iota") {
+    if decl.specs.len() == 1 || !decl.specs.iter().skip(1).all(|spec| spec.values.is_empty()) {
         return false;
     }
-    if !decl.specs.iter().skip(1).all(|spec| spec.values.is_empty()) {
-        return false;
-    }
+    // We could maybe be checking here more but further checks are complex and likely redundant.
+    // TODO Do more checks
     true
 }
-
 fn infer_types_for_decl<S: Spec + Debug>(decl: &Decl<S>, context: &mut Context) {
     for spec in &decl.specs {
         infer_types_for_spec(spec, context);
