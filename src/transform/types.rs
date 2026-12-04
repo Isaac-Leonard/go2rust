@@ -6,6 +6,7 @@ use crate::ast::{
 };
 
 use crate::transform::convert_function_signature;
+use crate::type_inference::{BasicType, GoType};
 use crate::{transform::expressions::convert_expr, type_inference::Context};
 
 /// This is used to hold type declarations that cannot be inserted in place but that need to be inserted somewhere.
@@ -23,6 +24,20 @@ impl WithExtraTypeDecls {
     fn add_to(self, extras: &mut Vec<String>) -> String {
         extras.extend(self.extras);
         self.typ
+    }
+
+    pub fn single(typ: String) -> Self {
+        Self {
+            extras: vec![],
+            typ,
+        }
+    }
+
+    pub fn single_str(typ: &str) -> Self {
+        Self {
+            extras: vec![],
+            typ: typ.to_string(),
+        }
     }
 }
 
@@ -118,6 +133,31 @@ fn convert_interface(
     let typ = format!("trait {name}{requirements} {{\n{methods}\n}}");
     extras.push(typ);
     extras
+}
+
+pub fn convert_go_type(typ: GoType, context: &mut Context) -> WithExtraTypeDecls {
+    match typ {
+        GoType::Declared(typ) => convert_unnamed_type(&typ, context),
+        GoType::Pointer(go_type) => {
+            let WithExtraTypeDecls { typ, extras } = convert_go_type(*go_type, context);
+            WithExtraTypeDecls {
+                extras,
+                typ: format!("*{typ}"),
+            }
+        }
+        GoType::Basic(basic_type) => match basic_type {
+            BasicType::Int => WithExtraTypeDecls::single_str("int"),
+            BasicType::String => WithExtraTypeDecls::single_str("String"),
+            BasicType::Float => WithExtraTypeDecls::single_str("float"),
+            BasicType::Char => WithExtraTypeDecls::single_str("char"),
+            BasicType::Bool => WithExtraTypeDecls::single_str("bool"),
+            BasicType::Imag => WithExtraTypeDecls::single_str("imag"),
+        },
+        GoType::Function(func_type) => convert_func_type(&func_type, context),
+        GoType::Unknown | GoType::List(_) | GoType::Type(_) | GoType::TypeParam(_) => {
+            WithExtraTypeDecls::single_str("_")
+        }
+    }
 }
 
 pub fn convert_unnamed_type(typ: &Type, context: &mut Context) -> WithExtraTypeDecls {

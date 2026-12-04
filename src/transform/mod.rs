@@ -4,7 +4,10 @@ pub mod types;
 
 use expressions::convert_expr;
 use statements::convert_block_stmt;
-use types::{WithExtraTypeDecls, convert_named_type, convert_type_element, convert_unnamed_type};
+use types::{
+    WithExtraTypeDecls, convert_go_type, convert_named_type, convert_type_element,
+    convert_unnamed_type,
+};
 
 use crate::{
     ast::{
@@ -90,7 +93,15 @@ pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -
             extras.extend(const_extras);
             format!(": {typ}")
         } else {
-            ": _".to_string()
+            let typ = context
+                .get_local_variable(spec.name[0].as_str())
+                .unwrap_or_default();
+            let WithExtraTypeDecls {
+                typ,
+                extras: const_extras,
+            } = convert_go_type(typ, context);
+            extras.extend(const_extras);
+            format!(": {typ}")
         };
         for (name, value) in spec.name.iter().zip(spec.values.iter()) {
             let name = transform_ident(name);
@@ -283,7 +294,7 @@ mod tests {
     use super::convert_ast;
     use crate::{
         Context,
-        type_inference::{Scope, find_use_idents},
+        type_inference::{Scope, find_use_idents, infer_types_for_file},
     };
 
     /// Transforms the golang string into rust then asserts that it is exactly equal to the given rust string.
@@ -295,13 +306,9 @@ mod tests {
             .unwrap()
             .into();
         let mut scope = find_use_idents(&file);
-        let res = convert_ast(
-            file,
-            &mut Context::new(Rc::new(RefCell::new(scope)))
-                .next_scope()
-                .unwrap(),
-        )
-        .unwrap();
+        let scope = Rc::new(RefCell::new(scope));
+        infer_types_for_file(&file, scope.clone());
+        let res = convert_ast(file, &mut Context::new(scope).next_scope().unwrap()).unwrap();
         assert_eq!(res, rust);
     }
 
@@ -902,7 +909,7 @@ mod tests {
     fn transform_const_two_without_one_type() {
         assert_transformation(
             "package main;\nconst ( PI float64=3.1415\ntau = 6.2832 )",
-            "const PI: float64 = 3.1415;\nconst tau: _ = 6.2832;",
+            "const PI: float64 = 3.1415;\nconst tau: float = 6.2832;",
         );
     }
 
