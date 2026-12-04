@@ -75,6 +75,7 @@ fn convert_type_decl(type_d: &Decl<TypeSpec>, context: &mut Context) -> String {
         type_decls.extend(convert_named_type(
             &transform_ident(&spec.name),
             &spec.typ,
+            spec.alias,
             context,
         ));
     }

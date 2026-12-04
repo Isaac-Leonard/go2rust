@@ -43,11 +43,20 @@ impl WithExtraTypeDecls {
 
 /// Returns the rust representation of a type declaration for the specified type with the given name along with any anonymus types that were made while making the passed type.
 /// The anonymus type declarations appear first in the returned `Vec` with the one with the passed name being last.
-pub fn convert_named_type(name: &str, typ: &Type, context: &mut Context) -> Vec<String> {
+pub fn convert_named_type(
+    name: &str,
+    typ: &Type,
+    alias: bool,
+    context: &mut Context,
+) -> Vec<String> {
     match typ {
         Type::Name(t_name) => {
             let typ = convert_name(t_name);
-            vec![format!("type {name} = {typ};")]
+            if alias {
+                vec![format!("type {name} = {typ};")]
+            } else {
+                vec![format!("struct {name}({typ});")]
+            }
         }
         Type::Instantiated(InstantiatedType {
             name: t_name,
