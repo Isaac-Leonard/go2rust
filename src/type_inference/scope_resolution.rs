@@ -2,8 +2,9 @@ use gosyn::token::Operator;
 
 use crate::{
     ast::{
-        BlockStmt, Call, DeclStmt, Declaration, Element, Expression, Field, File, FuncType,
-        InterfaceElem, KeyedElement, LiteralValue, Statement, SwitchStmt, Type, TypeElem, TypeTerm,
+        BlockStmt, Call, DeclStmt, Declaration, Element, Expression, Field, File, FuncType, Ident,
+        InterfaceElem, KeyedElement, LiteralValue, NameType, ParameterSpec, Statement, SwitchStmt,
+        Type, TypeElem, TypeTerm,
     },
     utils::VecExt,
 };
@@ -255,6 +256,28 @@ fn add_type_decl_to_scope(decl: &crate::ast::Decl<crate::ast::TypeSpec>, scope: 
     for spec in &decl.specs {
         scope.add_sub_scopes(find_scopes_in_type(&spec.typ));
         scope.add_type(spec.name.name.clone(), spec.typ.clone());
+        if let Type::Name(NameType::Ident(name)) = &spec.typ
+            && !spec.alias
+        {
+            let name = spec.name.as_str();
+            let input = spec.typ.clone();
+            let func_type = FuncType {
+                typ_params: vec![],
+                params: vec![ParameterSpec {
+                    identifiers: vec![],
+                    typ: input,
+                    variadic: false,
+                }],
+                result: vec![ParameterSpec {
+                    identifiers: vec![],
+                    typ: Type::Name(NameType::Ident(Ident {
+                        name: name.to_string(),
+                    })),
+                    variadic: false,
+                }],
+            };
+            scope.add_variable(name.to_string(), GoType::Function(func_type), true);
+        }
     }
 }
 
