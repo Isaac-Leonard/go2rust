@@ -142,15 +142,27 @@ pub fn convert_variable_decl(
         } else {
             ": _".to_string()
         };
-        for (name, value) in spec.name.iter().zip(spec.values.iter()) {
-            let name = transform_ident(name);
-            let value = convert_expr(value, context);
-            let rust_decl = if global {
-                format!("static mut {name}{typ} = {value};")
-            } else {
-                format!("let mut {name}{typ} = {value};")
-            };
-            declarations.push(rust_decl)
+        if spec.values.is_empty() {
+            for name in &spec.name {
+                let name = transform_ident(name);
+                let rust_decl = if global {
+                    format!("static mut {name}{typ} = Default::default();")
+                } else {
+                    format!("let mut {name}{typ} = Default::default();")
+                };
+                declarations.push(rust_decl)
+            }
+        } else {
+            for (name, value) in spec.name.iter().zip(spec.values.iter()) {
+                let name = transform_ident(name);
+                let value = convert_expr(value, context);
+                let rust_decl = if global {
+                    format!("static mut {name}{typ} = {value};")
+                } else {
+                    format!("let mut {name}{typ} = {value};")
+                };
+                declarations.push(rust_decl)
+            }
         }
     }
 
@@ -959,6 +971,14 @@ mod tests {
         assert_transformation(
             "package main;\nfunc test(){var PI =3.1415}",
             "fn test(){\nlet mut PI: _ = 3.1415;\n}",
+        );
+    }
+
+    #[test]
+    fn transform_var_decl_single_without_value_in_function() {
+        assert_transformation(
+            "package main;\nfunc test(){\nvar PI float64\n}",
+            "fn test(){\nlet mut PI: float64 = Default::default();\n}",
         );
     }
 
