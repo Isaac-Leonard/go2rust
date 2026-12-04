@@ -423,7 +423,7 @@ fn infer_types_for_const_decl(decl: &Decl<ConstSpec>, context: &mut Context) {
             .typ
             .as_ref()
             .map(|t| t.clone().into())
-            .unwrap_or(GoType::int());
+            .unwrap_or_else(|| infer_type_for_expression(&decl.specs[0].values[0], context).0);
         for spec in &decl.specs {
             for name in &spec.name {
                 context.set_local_variable(name.as_str(), typ.clone());

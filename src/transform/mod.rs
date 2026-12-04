@@ -990,6 +990,14 @@ mod tests {
     }
 
     #[test]
+    fn transforms_values_from_named_struct_types() {
+        assert_transformation(
+            "package main\ntype day int\nconst (\nmonday = day(iota)\ntuesday\n)",
+            "struct day(int);\nconst monday: day = day(0);\nconst tuesday: day = day(1);",
+        );
+    }
+
+    #[test]
     fn transform_var_decl_single_with_type() {
         assert_transformation(
             "package main;\nvar PI float64=3.1415",
