@@ -21,7 +21,7 @@ pub struct WithExtraTypeDecls {
 impl WithExtraTypeDecls {
     /// This appends all of the current extras into the passed `Vec` and returns the inline name.
     /// This is typically used in contexts where multiple `WithExtraTypedecls` are being returned from functions and all of the extras must be collected into a single `Vec` to be returned later on.
-    fn add_to(self, extras: &mut Vec<String>) -> String {
+    pub fn add_to(self, extras: &mut Vec<String>) -> String {
         extras.extend(self.extras);
         self.typ
     }

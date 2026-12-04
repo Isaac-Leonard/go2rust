@@ -133,15 +133,12 @@ pub fn convert_variable_decl(
     let mut declarations = vec![];
     for spec in &var_decl.specs {
         let typ = if let Some(typ) = &spec.typ {
-            let WithExtraTypeDecls {
-                typ,
-                extras: var_extras,
-            } = convert_unnamed_type(typ, context);
-            extras.extend(var_extras);
-            format!(": {typ}")
+            convert_unnamed_type(typ, context).add_to(&mut extras)
         } else {
-            ": _".to_string()
+            let (typ, mut context) = context.get_variable_or_unknown(spec.name[0].as_str());
+            convert_go_type(typ, &mut context).add_to(&mut extras)
         };
+        let typ = format!(": {typ}");
         if spec.values.is_empty() {
             for name in &spec.name {
                 let name = transform_ident(name);
@@ -954,7 +951,7 @@ mod tests {
     fn transform_var_decl_single_without_type() {
         assert_transformation(
             "package main;\nvar PI =3.1415",
-            "static mut PI: _ = 3.1415;",
+            "static mut PI: float = 3.1415;",
         );
     }
 
@@ -970,7 +967,7 @@ mod tests {
     fn transform_var_decl_single_without_type_in_function() {
         assert_transformation(
             "package main;\nfunc test(){var PI =3.1415}",
-            "fn test(){\nlet mut PI: _ = 3.1415;\n}",
+            "fn test(){\nlet mut PI: float = 3.1415;\n}",
         );
     }
 
