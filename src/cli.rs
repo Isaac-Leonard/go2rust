@@ -9,4 +9,6 @@ pub struct Cli {
     pub input: PathBuf,
     #[arg(long)]
     pub output: Option<PathBuf>,
+    #[arg(long)]
+    pub go_stdlib: bool,
 }

@@ -45,7 +45,10 @@ fn main() {
     let mut context = Context::new(scope).next_scope().unwrap();
 
     match transform::convert_ast(ast, &mut context) {
-        Ok(converted) => {
+        Ok(mut converted) => {
+            if cli.go_stdlib {
+                converted = include_str!("../go-stdlib/lib.rs").to_string() + converted.as_str();
+            }
             if let Some(output) = cli.output {
                 if let Err(err) = std::fs::write(output, converted) {
                     eprintln!("Failed to write file: got err {err}");
