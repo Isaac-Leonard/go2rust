@@ -125,18 +125,16 @@ fn infer_types_in_expr_switch_statement(switch_stmt: &ExprSwitchStmt, context: &
 }
 
 fn infer_types_in_type_switch_statement(switch_stmt: &TypeSwitchStmt, context: &mut Context) {
-    let mut context = if let Some(init) = switch_stmt.init.as_deref() {
-        let mut context = context.next_scope().unwrap();
+    let mut context = context.next_scope().unwrap();
+    if let Some(init) = switch_stmt.init.as_deref() {
         infer_types_in_stmt(init, &mut context);
-        context
-    } else {
-        context.clone()
-    };
+    }
     if let Some(tag) = switch_stmt.tag.as_deref() {
         infer_types_in_stmt(tag, &mut context)
     }
 
     for clause in &switch_stmt.block.body {
+        eprintln!("here: {clause:?}");
         let mut context = context.next_scope().unwrap();
         for typ in &clause.list {
             infer_types_in_type(typ, &mut context);
