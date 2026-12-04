@@ -42,6 +42,7 @@ fn main() {
     let scope = Rc::new(RefCell::new(find_use_idents(&ast)));
 
     infer_types_for_file(&ast, scope.clone());
+    let mut context = Context::new(scope).next_scope().unwrap();
 
     match transform::convert_ast(ast, &mut context) {
         Ok(converted) => {
