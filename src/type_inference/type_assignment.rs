@@ -105,13 +105,10 @@ fn infer_types_in_switch_statement(switch_stmt: &SwitchStmt, context: &mut Conte
 }
 
 fn infer_types_in_expr_switch_statement(switch_stmt: &ExprSwitchStmt, context: &mut Context) {
-    let mut context = if let Some(init) = switch_stmt.init.as_deref() {
-        let mut context = context.next_scope().unwrap();
+    let mut context = &mut context.next_scope().unwrap();
+    if let Some(init) = switch_stmt.init.as_deref() {
         infer_types_in_stmt(init, &mut context);
-        context
-    } else {
-        context.clone()
-    };
+    }
     if let Some(tag) = &switch_stmt.tag {
         infer_types_in_expression(tag, &mut context)
     }
@@ -413,8 +410,7 @@ fn infer_types_in_if_statement(if_stmt: &IfStmt, context: &mut Context) {
     } else {
         context.clone()
     };
-    let mut context = context.next_scope().unwrap();
-    infer_types_in_block_statement(&if_stmt.body, &mut context);
+    infer_types_in_block_statement(&if_stmt.body, &mut context.next_scope().unwrap());
     if let Some(else_) = if_stmt.else_.as_deref() {
         infer_types_in_stmt(else_, &mut context);
     }
