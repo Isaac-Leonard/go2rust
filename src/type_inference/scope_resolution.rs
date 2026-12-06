@@ -172,15 +172,19 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
             if let Some(init) = switch.init.as_deref() {
                 find_idents_in_statement(init, &mut scope);
             }
-            if let Some(tag) = switch.tag.as_deref() {
-                // TODO This should probably be analysed properly to put a possible tag variable into each clause scope as outlined by the Go Language specification however this is good enough for now.
-                find_idents_in_statement(tag, &mut scope);
-            }
+            scope.add_sub_scopes(find_idents_in_expression(&switch.tag));
             for clause in &switch.block.body {
+                let mut clause_scope = Scope::default();
                 for typ in &clause.list {
                     scope.add_sub_scopes(find_scopes_in_type(typ));
+                    if let Some(decl) = &switch.decl {
+                        clause_scope.add_variable(
+                            decl.as_str().to_string(),
+                            GoType::Declared(typ.clone()),
+                            false,
+                        )
+                    }
                 }
-                let mut clause_scope = Scope::default();
                 for stmt in &clause.body {
                     find_idents_in_statement(stmt, &mut clause_scope)
                 }
@@ -1676,15 +1680,15 @@ pub mod test {
         assert_eq!(func_scope.sub_scopes.len(), 1);
         let switch_scope = &func_scope.sub_scopes[0].borrow();
         assert_eq!(switch_scope.types.len(), 0);
-        assert_eq!(switch_scope.variables.len(), 2);
+        assert_eq!(switch_scope.variables.len(), 1);
         assert_eq!(switch_scope.sub_scopes.len(), 2);
 
         assert_eq!(switch_scope.sub_scopes[0].borrow().types.len(), 0);
-        assert_eq!(switch_scope.sub_scopes[0].borrow().variables.len(), 0);
+        assert_eq!(switch_scope.sub_scopes[0].borrow().variables.len(), 1);
         assert_eq!(switch_scope.sub_scopes[0].borrow().sub_scopes.len(), 0);
 
         assert_eq!(switch_scope.sub_scopes[1].borrow().types.len(), 0);
-        assert_eq!(switch_scope.sub_scopes[1].borrow().variables.len(), 0);
+        assert_eq!(switch_scope.sub_scopes[1].borrow().variables.len(), 1);
         assert_eq!(switch_scope.sub_scopes[1].borrow().sub_scopes.len(), 0);
     }
 }

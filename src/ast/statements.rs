@@ -230,7 +230,8 @@ impl From<gosyn::ast::ExprSwitchStmt> for ExprSwitchStmt {
 #[derive(Debug, Clone)]
 pub struct TypeSwitchStmt {
     pub init: Option<Box<Statement>>,
-    pub tag: Option<Box<Statement>>,
+    pub decl: Option<Ident>,
+    pub tag: Expression,
     pub block: CaseBlock<TypeCaseClause>,
 }
 
@@ -238,7 +239,8 @@ impl From<gosyn::ast::TypeSwitchStmt> for TypeSwitchStmt {
     fn from(value: gosyn::ast::TypeSwitchStmt) -> Self {
         Self {
             init: value.init.map(Into::into),
-            tag: value.tag.map(Into::into),
+            decl: value.decl.map(Into::into),
+            tag: value.tag.into(),
             block: value.block.into(),
         }
     }

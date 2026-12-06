@@ -160,9 +160,7 @@ fn apply_for_statement(stmt: &mut Statement, context: &mut Context, hooks: &Hook
             if let Some(init) = type_switch.init.as_deref_mut() {
                 apply_for_statement(init, context, hooks);
             }
-            if let Some(tag) = &mut type_switch.tag {
-                apply_for_statement(tag, context, hooks);
-            }
+            apply_for_expression(&mut type_switch.tag, context, hooks);
             for case in &mut type_switch.block.body {
                 for typ in &mut case.list {
                     apply_for_type(typ, context, hooks);
