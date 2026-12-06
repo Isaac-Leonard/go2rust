@@ -5,7 +5,7 @@ use crate::{
         BlockStmt, BranchStmt, DeclStmt, ExprSwitchStmt, Expression, ForStmt, IfStmt, RangeStmt,
         ShortVarDecl, Statement, SwitchStmt,
     },
-    transform::expressions::convert_call,
+    transform::{expressions::convert_call, transform_ident},
     type_inference::Context,
 };
 
@@ -63,6 +63,22 @@ fn convert_short_variable_decl(decl: &ShortVarDecl, context: &mut Context) -> St
     };
 
     format!("let {names} = {values};")
+}
+
+/// Converts variable short form declarations to rust patterns for the select statement.
+/// This function does not perform any type inference so will not output types on variables.
+fn convert_short_variable_decl_as_pattern(decl: &ShortVarDecl, context: &mut Context) -> String {
+    let names = decl.name.iter().map(transform_ident).collect::<Vec<_>>();
+    let value = convert_expr(&decl.values[0], context);
+    let names = match names.as_slice() {
+        [name] => name.clone(),
+        names => {
+            let names = names.join(", ");
+            format!("({names})")
+        }
+    };
+
+    format!("{names} = {value}")
 }
 
 pub fn convert_stmt(stmt: &Statement, context: &mut Context) -> String {
@@ -133,8 +149,39 @@ pub fn convert_stmt(stmt: &Statement, context: &mut Context) -> String {
                 other => panic!("Can only have -- or ++ in IncDec statement, got: {other:?}"),
             }
         }
+        Statement::Select(select) => transform_select_statement(select, context),
         other => unimplemented!["Cannot yet convert statement {other:?}"],
     }
+}
+
+fn transform_select_statement(select: &crate::ast::SelectStmt, context: &mut Context) -> String {
+    let body = select
+        .body
+        .body
+        .iter()
+        .map(|clause| {
+            let comm = if let Some(comm) = clause.comm.as_deref() {
+                match comm {
+                    // transform declarations to patterns
+                    Statement::ShortVarDecl(decl) => {
+                        convert_short_variable_decl_as_pattern(decl, context)
+                    }
+                    _ => convert_stmt(comm, context),
+                }
+            } else {
+                "else".to_string()
+            };
+            let handler = clause
+                .body
+                .iter()
+                .map(|stmt| convert_stmt(stmt, context))
+                .collect::<Vec<_>>()
+                .join(";\n");
+            format!("{comm} => {{\n{handler}\n}}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!("select!{{\n{body}\n}}")
 }
 
 pub fn convert_block_stmt(block: &BlockStmt, context: &mut Context) -> String {

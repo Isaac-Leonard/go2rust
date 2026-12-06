@@ -316,7 +316,14 @@ pub fn convert_expr(expr: &Expression, context: &mut Context) -> String {
             let op: &str = op.op.into();
             match y {
                 Some(y) => format!("{x} {op} {y}"),
-                None => format!("{op}{x}"),
+                None => {
+                    // We need to handle channel operations
+                    if op == "<-" {
+                        format!("{x}.recv()")
+                    } else {
+                        format!("{op}{x}")
+                    }
+                }
             }
         }
         Expression::BasicLit(lit) => lit.value.clone(),

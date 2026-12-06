@@ -1292,4 +1292,12 @@ mod tests {
             "struct inner{\ninner_key: string,\n}\nfn test(){\nlet mut test = {\nlet array: [inner; 1] = [inner {\ninner_key: \"hello\",\n}];\narray\n};\n}",
         );
     }
+
+    #[test]
+    fn transforms_select_statement() {
+        assert_transformation(
+            "package test\nfunc test(){\nselect {\ncase res1 := <-chan1:\ndothing()\ncase res2 := <-chan2:\ndo_other_thing()\n}}",
+            "fn test(){\nselect!{\nres1 = chan1.recv() => {\ndothing()\n}\nres2 = chan2.recv() => {\ndo_other_thing()\n}\n}\n}",
+        )
+    }
 }
