@@ -793,6 +793,14 @@ mod tests {
     }
 
     #[test]
+    fn transform_empty_struct_literal_with_qualified_name() {
+        assert_transformation(
+            "package main;\nfunc test (){external_package.Point{}}",
+            "fn test(){\nexternal_package::Point {\n\n}\n}",
+        );
+    }
+
+    #[test]
     fn transform_struct_literal_with_named_fields() {
         assert_transformation(
             "package main;\nfunc test (){Point{x:4,y:2}}",

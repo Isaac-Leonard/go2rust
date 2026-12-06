@@ -315,7 +315,7 @@ fn convert_map_type(map_type: &MapType, context: &mut Context) -> WithExtraTypeD
     WithExtraTypeDecls { extras, typ }
 }
 
-fn convert_name(name: &NameType) -> String {
+pub fn convert_name(name: &NameType) -> String {
     match name {
         NameType::Ident(ident) => ident.name.clone(),
         NameType::Qualified(qual_ident) => {

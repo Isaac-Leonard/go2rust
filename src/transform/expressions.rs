@@ -14,7 +14,7 @@ use crate::{
     },
 };
 
-use super::transform_ident;
+use super::{transform_ident, types::convert_name};
 
 fn convert_function_literal(func: &FuncLit, context: &mut Context) -> String {
     let mut context = &mut context.next_scope().unwrap();
@@ -215,8 +215,15 @@ fn convert_slice_literal(slice: &SliceType, val: &LiteralValue, context: &mut Co
 
 fn convert_composite_literal(lit: &CompositeLit, context: &mut Context) -> String {
     match &*lit.typ {
-        Expression::Ident(name) | Expression::Type(Type::Name(NameType::Ident(name))) => {
-            convert_struct_literal(&name.name, &lit.val, context)
+        Expression::Ident(name) => convert_struct_literal(&name.name, &lit.val, context),
+        Expression::Type(Type::Name(name)) => {
+            convert_struct_literal(&convert_name(name), &lit.val, context)
+        }
+        Expression::Selector(selector) => {
+            let package = convert_expr(&selector.x, context);
+            let name = transform_ident(&selector.sel);
+            let name = format!("{package}::{name}");
+            convert_struct_literal(&name, &lit.val, context)
         }
         Expression::Type(Type::Map(map)) => convert_map_literal(map, &lit.val, context),
         Expression::Type(Type::Array(arr)) => convert_array_literal(arr, &lit.val, context),
