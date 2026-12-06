@@ -1,3 +1,5 @@
+use gosyn::ast::ChanMode;
+
 use super::{Expression, Ident, QualifiedName};
 
 #[derive(Debug, Clone)]
@@ -207,7 +209,7 @@ impl From<gosyn::ast::TypeParamDecl> for TypeParamDecl {
 
 #[derive(Debug, Clone)]
 pub struct ChannelType {
-    pub dir: Option<gosyn::ast::ChanMode>,
+    pub dir: Option<ChanMode>,
     pub typ: Box<Type>,
 }
 
@@ -345,6 +347,33 @@ pub enum Type {
     Pointer(PointerType),     // *T
     Interface(InterfaceType), // interface { ... }
     Paren(ParenType),
+}
+
+impl Type {
+    pub fn array(len: Expression, typ: Type) -> Self {
+        Type::Array(ArrayType {
+            len: Box::new(len),
+            typ: Box::new(typ),
+        })
+    }
+    pub fn slice(typ: Type) -> Self {
+        Type::Slice(SliceType { typ: Box::new(typ) })
+    }
+
+    pub fn pointer(typ: Type) -> Self {
+        Type::Pointer(PointerType { typ: Box::new(typ) })
+    }
+
+    pub fn Paren(typ: Type) -> Self {
+        Type::Paren(ParenType { typ: Box::new(typ) })
+    }
+
+    pub fn channel(dir: Option<ChanMode>, typ: Type) -> Self {
+        Type::Channel(ChannelType {
+            dir,
+            typ: Box::new(typ),
+        })
+    }
 }
 
 impl From<gosyn::ast::Type> for Type {
