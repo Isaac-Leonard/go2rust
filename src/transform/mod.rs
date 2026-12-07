@@ -625,6 +625,14 @@ mod tests {
     }
 
     #[test]
+    fn transform_func_with_simple_type_assertion_expression() {
+        assert_transformation(
+            "package main;\nfunc test (){mytype.(int)}",
+            "fn test(){\nmytype.as::<int>()\n}",
+        );
+    }
+
+    #[test]
     fn transform_func_with_simple_call_expression() {
         assert_transformation(
             "package main;\nfunc test (){myfunc()}",
