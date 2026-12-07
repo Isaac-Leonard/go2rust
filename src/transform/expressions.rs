@@ -356,9 +356,9 @@ pub fn convert_expr(expr: &Expression, context: &mut Context) -> String {
             unreachable!["Invalid assumption made about range expressions, got: {range_expr:?}."]
         }
         Expression::TypeAssert(type_assertion) => {
-            panic!(
-                "Attempted to convert type assertion but rust has no real equivalent, got: {type_assertion:?}"
-            )
+            let exp = convert_expr(&type_assertion.left, context);
+            let typ = convert_unnamed_type(type_assertion.right.as_ref().unwrap(), context).typ;
+            format!("{exp}.as::<{typ}>()")
         }
         // This variant will be removed in future
         Expression::List(_expressions) => todo!(),
