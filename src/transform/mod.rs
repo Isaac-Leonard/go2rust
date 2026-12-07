@@ -966,6 +966,14 @@ mod tests {
     }
 
     #[test]
+    fn transform_range_statement_iterating_integer() {
+        assert_transformation(
+            "package main;\nfunc test (){ for i := range 5 {} }",
+            "fn test(){\nfor i in 0..5 {\n\n}\n}",
+        );
+    }
+
+    #[test]
     fn transform_range_statement_with_key_and_val() {
         assert_transformation(
             "package main;\nfunc test (){ for k, v := range hashmap {} }",

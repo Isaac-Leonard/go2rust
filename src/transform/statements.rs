@@ -6,7 +6,7 @@ use crate::{
         ShortVarDecl, Statement, SwitchStmt, TypeSwitchStmt,
     },
     transform::{expressions::convert_call, transform_ident},
-    type_inference::Context,
+    type_inference::{BasicType, Context, GoType, infer_type_for_expression},
 };
 
 use super::{
@@ -253,6 +253,12 @@ fn convert_for_stmt(for_stmt: &ForStmt, context: &mut Context) -> String {
 
 fn convert_range_stmt(range_stmt: &RangeStmt, context: &mut Context) -> String {
     let expr = convert_expr(&range_stmt.expr, context);
+    let expr = match infer_type_for_expression(&range_stmt.expr, context).0 {
+        GoType::Basic(BasicType::Int) => {
+            format!("0..{expr}")
+        }
+        _ => expr,
+    };
     let context = &mut context.next_scope().unwrap();
     let key = range_stmt
         .key
@@ -263,7 +269,6 @@ fn convert_range_stmt(range_stmt: &RangeStmt, context: &mut Context) -> String {
         .value
         .as_ref()
         .map(|val| convert_expr(val, context));
-
     let decl = match (key, val) {
         (Some(key), Some(val)) => format!("({key}, {val})"),
         (Some(var), None) | (None, Some(var)) => var,
