@@ -3,7 +3,7 @@ use gosyn::token::{Keyword, Operator};
 use crate::{
     ast::{
         BlockStmt, BranchStmt, DeclStmt, ExprSwitchStmt, Expression, ForStmt, IfStmt, RangeStmt,
-        ShortVarDecl, Statement, SwitchStmt,
+        ShortVarDecl, Statement, SwitchStmt, TypeSwitchStmt,
     },
     transform::{expressions::convert_call, transform_ident},
     type_inference::Context,
@@ -11,6 +11,7 @@ use crate::{
 
 use super::{
     convert_const_decl, convert_type_decl, convert_variable_decl, expressions::convert_expr,
+    types::convert_unnamed_type,
 };
 
 /// Converts variable short form declarations to rust syntax.
@@ -132,6 +133,9 @@ pub fn convert_stmt(stmt: &Statement, context: &mut Context) -> String {
         Statement::Branch(branch) => convert_branch_stmt(branch),
         Statement::Switch(SwitchStmt::Expr(expr_switch)) => {
             convert_expr_switch_stmt(expr_switch, context)
+        }
+        Statement::Switch(SwitchStmt::Type(type_switch)) => {
+            convert_type_switch_stmt(type_switch, context)
         }
         Statement::Defer(defer_stmt) => {
             let call = convert_call(&defer_stmt.call, context);
@@ -357,6 +361,51 @@ fn convert_expr_switch_stmt(switch: &ExprSwitchStmt, context: &mut Context) -> S
         let cases = cases.join("\n");
         format!("match {tag} {{\n{cases}\n}}")
     };
+    if let Some(init) = init {
+        format!("{{\n{init};\n{switch}\n}}")
+    } else {
+        switch
+    }
+}
+
+fn convert_type_switch_stmt(switch: &TypeSwitchStmt, context: &mut Context) -> String {
+    let mut context = &mut context.next_scope().unwrap();
+    let init = switch.init.as_ref().map(|init| convert_stmt(init, context));
+    let tag = convert_expr(&switch.tag, context);
+    let mut cases = vec![];
+    for case in &switch.block.body {
+        let context = &mut context.next_scope().unwrap();
+        let conditions = case
+            .list
+            .iter()
+            .map(|cond| {
+                let cond = convert_unnamed_type(cond, context).typ;
+                if let Some(decl) = &switch.decl {
+                    let decl = transform_ident(decl);
+                    format!("{cond}({decl})")
+                } else {
+                    cond
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" | ");
+        let block = case
+            .body
+            .iter()
+            .map(|stmt| convert_stmt(stmt, context))
+            .collect::<Vec<_>>()
+            .join(";\n");
+        // We don't know what statement finishes the block and some, like return statements require a trailing semicolon in match branches so we take the simple route and just wrap all branches in braces.
+        let block = format!("{{\n{block}\n}}");
+        let conditions = match case.tok {
+            Keyword::Case => conditions,
+            Keyword::Default => "_".to_string(),
+            other => panic!("Found unexpected keyword used for switch statement: {other:?}",),
+        };
+        cases.push(format!("{conditions} => {block}"))
+    }
+    let cases = cases.join("\n");
+    let switch = format!("match {tag} {{\n{cases}\n}}");
     if let Some(init) = init {
         format!("{{\n{init};\n{switch}\n}}")
     } else {

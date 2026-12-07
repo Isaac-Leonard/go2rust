@@ -1150,6 +1150,22 @@ mod tests {
     }
 
     #[test]
+    fn transform_type_switch_stmt_with_no_decl_and_simple_cases() {
+        assert_transformation(
+            "package main;\nfunc test(){switch x.(type){case int:do_int_thing();\ncase float: do_float_thing()}}",
+            "fn test(){\nmatch x {\nint => {\ndo_int_thing()\n}\nfloat => {\ndo_float_thing()\n}\n}\n}",
+        );
+    }
+
+    #[test]
+    fn transform_type_switch_stmt_with_decl_and_simple_cases() {
+        assert_transformation(
+            "package main;\nfunc test(){switch v:=x.(type){case int:do_int_thing(v);\ncase float: do_float_thing(v)}}",
+            "fn test(){\nmatch x {\nint(v) => {\ndo_int_thing(v)\n}\nfloat(v) => {\ndo_float_thing(v)\n}\n}\n}",
+        );
+    }
+
+    #[test]
     fn transform_slice_with_no_indices() {
         assert_transformation("package main;\nfunc test(){x[:]}", "fn test(){\nx[..]\n}");
     }
