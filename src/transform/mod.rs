@@ -1358,6 +1358,7 @@ mod tests {
         )
     }
 
+    #[test]
     fn transforms_select_statement() {
         assert_transformation(
             "package test\nfunc test(){\nselect {\ncase res1 := <-chan1:\ndothing()\ncase res2 := <-chan2:\ndo_other_thing()\n}}",
