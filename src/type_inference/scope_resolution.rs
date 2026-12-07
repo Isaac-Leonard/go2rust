@@ -358,11 +358,7 @@ fn find_idents_in_expression(exp: &Expression) -> Vec<Scope> {
                 left
             }
         }
-        Expression::CompositeLit(composite_lit) => {
-            let type_scopes = find_idents_in_expression(&composite_lit.typ);
-            let val_scopes = find_scopes_in_literal_value(&composite_lit.val);
-            type_scopes.concat(val_scopes)
-        }
+        Expression::CompositeLit(composite_lit) => find_scopes_in_literal_value(&composite_lit.val),
         Expression::Type(typ) => find_scopes_in_type(typ),
         Expression::Ident(_) | Expression::BasicLit(_) => vec![],
     }

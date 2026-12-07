@@ -291,7 +291,7 @@ fn apply_for_expression(expr: &mut Expression, context: &mut Context, hooks: &Ho
             }
         }
         Expression::CompositeLit(composite_lit) => {
-            apply_for_expression(composite_lit.typ.as_mut(), context, hooks);
+            apply_for_type(&mut composite_lit.typ, context, hooks);
             apply_for_literal_value(&mut composite_lit.val, context, hooks)
         }
         Expression::List(expressions) => {

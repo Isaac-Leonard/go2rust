@@ -809,6 +809,14 @@ mod tests {
     }
 
     #[test]
+    fn transform_empty_struct_literal_with_type_argument() {
+        assert_transformation(
+            "package main;\nfunc test (){Point[t]{}}",
+            "fn test(){\nPoint {\n\n}\n}",
+        );
+    }
+
+    #[test]
     fn transform_struct_literal_with_named_fields() {
         assert_transformation(
             "package main;\nfunc test (){Point{x:4,y:2}}",

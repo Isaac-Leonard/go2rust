@@ -92,7 +92,7 @@ impl From<gosyn::ast::LiteralValue> for LiteralValue {
 
 #[derive(Debug, Clone)]
 pub struct CompositeLit {
-    pub typ: Box<Expression>,
+    pub typ: Type,
     pub val: LiteralValue,
 }
 

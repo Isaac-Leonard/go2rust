@@ -211,7 +211,7 @@ fn resolve_base_type_2(typ: Type, context: Context) -> (GoType, Context) {
     }
 }
 
-fn resolve_type_instantiation(
+pub fn resolve_type_instantiation(
     instantiated_type: InstantiatedType,
     context: Context,
 ) -> (GoType, Context) {
@@ -413,7 +413,7 @@ fn infer_types_in_expression(expr: &Expression, context: &mut Context) {
             };
         }
         Expression::CompositeLit(composite_lit) => {
-            infer_types_in_expression(&composite_lit.typ, context);
+            infer_types_in_type(&composite_lit.typ, context);
             infer_types_in_literal_value(&composite_lit.val, context);
         }
         Expression::List(expressions) => {

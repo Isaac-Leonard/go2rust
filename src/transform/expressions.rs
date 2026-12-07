@@ -3,7 +3,8 @@ use gosyn::token::LitKind;
 use crate::{
     ast::{
         ArrayType, BasicLit, Call, CompositeLit, Element, Expression, Field, FuncLit, Ident, Index,
-        KeyedElement, LiteralValue, MapType, NameType, Selector, Slice, SliceType, Type,
+        KeyedElement, LiteralValue, MapType, NameType, Selector, Slice, SliceType, StructType,
+        Type,
     },
     transform::{
         statements::convert_block_stmt,
@@ -11,6 +12,7 @@ use crate::{
     },
     type_inference::{
         Context, GoType, resolve_struct_fields_for_go_type, resolve_struct_fields_for_type,
+        resolve_type_instantiation,
     },
 };
 
@@ -107,7 +109,7 @@ fn convert_struct_literal(name: &str, values: &LiteralValue, context: &mut Conte
             Element::LitValue(lit_value) => match &field_types.0[i].field {
                 Field::Named(named_field) => convert_composite_literal(
                     &CompositeLit {
-                        typ: Box::new(Expression::Type(named_field.typ.clone())),
+                        typ: named_field.typ.clone(),
                         val: lit_value.clone(),
                     },
                     context,
@@ -149,7 +151,7 @@ fn convert_map_literal(map: &MapType, val: &LiteralValue, context: &mut Context)
             Element::Expr(expr) => convert_expr(expr, context),
             Element::LitValue(lit_value) => convert_composite_literal(
                 &CompositeLit {
-                    typ: Box::new(Expression::Type(*map.key.clone())),
+                    typ: *map.key.clone(),
                     val: lit_value.clone(),
                 },
                 context,
@@ -159,7 +161,7 @@ fn convert_map_literal(map: &MapType, val: &LiteralValue, context: &mut Context)
             Element::Expr(expr) => convert_expr(expr, context),
             Element::LitValue(lit_value) => convert_composite_literal(
                 &CompositeLit {
-                    typ: Box::new(Expression::Type(*map.val.clone())),
+                    typ: *map.val.clone(),
                     val: lit_value.clone(),
                 },
                 context,
@@ -188,7 +190,7 @@ fn convert_array_literal(arr: &ArrayType, val: &LiteralValue, context: &mut Cont
             Element::Expr(expr) => convert_expr(expr, context),
             Element::LitValue(lit_value) => convert_composite_literal(
                 &CompositeLit {
-                    typ: Box::new(Expression::Type(*arr.typ.clone())),
+                    typ: *arr.typ.clone(),
                     val: lit_value.clone(),
                 },
                 context,
@@ -214,20 +216,23 @@ fn convert_slice_literal(slice: &SliceType, val: &LiteralValue, context: &mut Co
 }
 
 fn convert_composite_literal(lit: &CompositeLit, context: &mut Context) -> String {
-    match &*lit.typ {
-        Expression::Ident(name) => convert_struct_literal(&name.name, &lit.val, context),
-        Expression::Type(Type::Name(name)) => {
-            convert_struct_literal(&convert_name(name), &lit.val, context)
+    match &lit.typ {
+        Type::Name(name) => convert_struct_literal(&convert_name(name), &lit.val, context),
+        Type::Instantiated(instantiated) => {
+            match resolve_type_instantiation(instantiated.clone(), context.clone()).0 {
+                GoType::Declared(typ) => convert_composite_literal(
+                    &CompositeLit {
+                        typ,
+                        val: lit.val.clone(),
+                    },
+                    context,
+                ),
+                _ => convert_struct_literal(&convert_name(&instantiated.name), &lit.val, context),
+            }
         }
-        Expression::Selector(selector) => {
-            let package = convert_expr(&selector.x, context);
-            let name = transform_ident(&selector.sel);
-            let name = format!("{package}::{name}");
-            convert_struct_literal(&name, &lit.val, context)
-        }
-        Expression::Type(Type::Map(map)) => convert_map_literal(map, &lit.val, context),
-        Expression::Type(Type::Array(arr)) => convert_array_literal(arr, &lit.val, context),
-        Expression::Type(Type::Slice(slice)) => convert_slice_literal(slice, &lit.val, context),
+        Type::Map(map) => convert_map_literal(map, &lit.val, context),
+        Type::Array(arr) => convert_array_literal(arr, &lit.val, context),
+        Type::Slice(slice) => convert_slice_literal(slice, &lit.val, context),
         other => unimplemented![
             "Not all composite literals can be transformed yet, failed to convert {other:?}"
         ],

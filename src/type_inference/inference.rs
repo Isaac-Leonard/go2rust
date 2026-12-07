@@ -76,19 +76,10 @@ pub fn infer_type_for_expression(expr: &Expression, context: &Context) -> (GoTyp
                 (GoType::Unknown, context.clone())
             }
         }
-        Expression::CompositeLit(composite_lit) => match &*composite_lit.typ {
-            Expression::Type(typ) => (GoType::Declared(typ.clone()), context.clone()),
-            Expression::Ident(ident) => (
-                GoType::Declared(Type::Name(NameType::Ident(ident.clone()))),
-                context.clone(),
-            ),
-            _ => {
-                eprintln!(
-                    "Warning: Cannot yet infer types for non fully specified types, got {composite_lit:?}"
-                );
-                (GoType::Unknown, context.clone())
-            }
-        },
+        Expression::CompositeLit(composite_lit) => {
+            (GoType::Declared(composite_lit.typ.clone()), context.clone())
+        }
+
         Expression::List(expressions) => todo!(),
         Expression::Operation(op) => infer_type_for_operation(op, context),
         Expression::Type(typ) => (GoType::Type(typ.clone()), context.clone()),
