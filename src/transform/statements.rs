@@ -154,6 +154,11 @@ pub fn convert_stmt(stmt: &Statement, context: &mut Context) -> String {
             }
         }
         Statement::Select(select) => transform_select_statement(select, context),
+        Statement::Send(send_stmt) => {
+            let expr = convert_expr(&send_stmt.chan, context);
+            let value = convert_expr(&send_stmt.value, context);
+            format!("{expr}.send({value})")
+        }
         other => unimplemented!["Cannot yet convert statement {other:?}"],
     }
 }

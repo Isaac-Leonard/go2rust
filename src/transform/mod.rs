@@ -1326,6 +1326,22 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn transforms_channel_recv_operation() {
+        assert_transformation(
+            "package test\nfunc test(){ res := <-channel}",
+            "fn test(){\nlet mut res = channel.recv();\n}",
+        )
+    }
+
+    #[test]
+    fn transforms_channel_send_operation() {
+        assert_transformation(
+            "package test\nfunc test(){ channel<-msg}",
+            "fn test(){\nchannel.send(msg)\n}",
+        )
+    }
+
     fn transforms_select_statement() {
         assert_transformation(
             "package test\nfunc test(){\nselect {\ncase res1 := <-chan1:\ndothing()\ncase res2 := <-chan2:\ndo_other_thing()\n}}",
