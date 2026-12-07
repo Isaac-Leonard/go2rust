@@ -267,7 +267,7 @@ fn convert_range_stmt(range_stmt: &RangeStmt, context: &mut Context) -> String {
     let decl = match (key, val) {
         (Some(key), Some(val)) => format!("({key}, {val})"),
         (Some(var), None) | (None, Some(var)) => var,
-        (None, None) => panic!("Cannot have range loop without a key or value"),
+        (None, None) => "_".to_string(),
     };
 
     let body = convert_block_stmt(&range_stmt.body, context);

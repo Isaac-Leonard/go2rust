@@ -958,6 +958,14 @@ mod tests {
     }
 
     #[test]
+    fn transform_range_statement_with_no_iteration_variables() {
+        assert_transformation(
+            "package main;\nfunc test (){ for range array {} }",
+            "fn test(){\nfor _ in array {\n\n}\n}",
+        );
+    }
+
+    #[test]
     fn transform_range_statement_with_key_and_val() {
         assert_transformation(
             "package main;\nfunc test (){ for k, v := range hashmap {} }",
