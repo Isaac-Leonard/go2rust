@@ -40,6 +40,20 @@ pub struct Ident {
     pub name: String,
 }
 
+impl From<String> for Ident {
+    fn from(name: String) -> Self {
+        Self { name }
+    }
+}
+
+impl From<&str> for Ident {
+    fn from(name: &str) -> Self {
+        Self {
+            name: name.to_string(),
+        }
+    }
+}
+
 impl Ident {
     pub fn as_str(&self) -> &str {
         self.name.as_str()

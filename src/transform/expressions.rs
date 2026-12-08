@@ -39,7 +39,7 @@ fn convert_function_literal(func: &FuncLit, context: &mut Context) -> String {
                 }
             }
             [name] => {
-                let name = &name.name;
+                let name = transform_ident(name);
                 // We convert variadic parameters into vectors for now
                 if param.variadic {
                     params.push(format!("{name}: Vec<{typ}>"));
@@ -49,7 +49,7 @@ fn convert_function_literal(func: &FuncLit, context: &mut Context) -> String {
             }
             names => {
                 for (index, name) in names.iter().enumerate() {
-                    let name = &name.name;
+                    let name = transform_ident(name);
                     // We convert variadic parameters into vectors for now
                     if param.variadic && index == names.len() - 1 {
                         params.push(format!("{name}: Vec<{typ}>"));
@@ -75,6 +75,7 @@ fn convert_function_literal(func: &FuncLit, context: &mut Context) -> String {
         if res.identifiers.is_empty() {
             result.push(typ.clone());
         } else {
+            // TODO Insert initialisation code for result variable declarations into the function body like we do for proper function declarations.
             for _name in &res.identifiers {
                 result.push(typ.clone());
             }
@@ -280,6 +281,7 @@ fn convert_selector(selector: &Selector, context: &mut Context) -> String {
 }
 
 fn convert_index_expr(index: &Index, context: &mut Context) -> String {
+    // TODO, Do type inference here to attempt to work out if this should be a type instantiation.
     let left = convert_expr(&index.left, context);
     let index = convert_expr(&index.index, context);
     format!("{left}[{index}]")
@@ -288,6 +290,7 @@ fn convert_index_expr(index: &Index, context: &mut Context) -> String {
 pub fn convert_call(call: &Call, context: &mut Context) -> String {
     // TODO Handle passing variadic arguments.
     // TODO Handle passing rest arguments.
+    // TODO Handle passing type arguments.
     // TODO handle builtins
 
     // We attempt to catch type conversions here and replace them with the standard rust equivalent.
@@ -295,7 +298,7 @@ pub fn convert_call(call: &Call, context: &mut Context) -> String {
         && context.get_variable_or(name.as_str()).is_none()
         && context.get_type(name.as_str()).is_some()
     {
-        let name = name.as_str();
+        let name = transform_ident(name);
         format!("{name}::from")
     } else {
         convert_expr(&call.func, context)
@@ -331,7 +334,10 @@ pub fn convert_expr(expr: &Expression, context: &mut Context) -> String {
                 }
             }
         }
-        Expression::BasicLit(lit) => lit.value.clone(),
+        Expression::BasicLit(lit) => match lit.kind {
+            LitKind::Ident => transform_ident(&Ident::from(lit.value.clone())),
+            _ => lit.value.clone(),
+        },
         Expression::Paren(expr) => {
             let expr = convert_expr(&expr.expr, context);
             format!("({expr})")
@@ -347,8 +353,9 @@ pub fn convert_expr(expr: &Expression, context: &mut Context) -> String {
         }
         Expression::IndexList(index_list) => todo!(),
         Expression::Slice(slice) => convert_slice(slice, context),
-        // Just pass the variable for now as if it wasn't attemting to be flattened.
-        // This generally works because it is generally used to pass to variadic functions where we also remove the rest parameter from so we end up just passing a vec to a vec in most cases hopefully.
+        // TODO Handle variadics properly.
+        // We just pass the variable for now as if it wasn't attemting to be flattened.
+        // This works most of the time as it is generally used to pass to variadic functions where we also remove the rest parameter from so we end up just passing a vec to a vec in most cases hopefully.
         Expression::Ellipsis(ellipsis) => {
             if let Some(elt) = ellipsis.elt.as_deref() {
                 convert_expr(elt, context)
@@ -363,7 +370,7 @@ pub fn convert_expr(expr: &Expression, context: &mut Context) -> String {
         Expression::TypeAssert(type_assertion) => {
             let exp = convert_expr(&type_assertion.left, context);
             let typ = convert_unnamed_type(type_assertion.right.as_ref().unwrap(), context).typ;
-            format!("{exp}.as::<{typ}>()")
+            format!("{exp}.as_type::<{typ}>()")
         }
         // This variant will be removed in future
         Expression::List(_expressions) => todo!(),

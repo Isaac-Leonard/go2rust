@@ -1,13 +1,15 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::ast::{
-    ArrayType, Field, FuncType, InstantiatedType, InterfaceElem, InterfaceType, MapType, NameType,
-    SliceType, StructType, Type, TypeElem, TypeTerm,
+use crate::{
+    ast::{
+        ArrayType, Field, FuncType, InstantiatedType, InterfaceElem, InterfaceType, MapType,
+        NameType, SliceType, StructType, Type, TypeElem, TypeTerm,
+    },
+    transform::{convert_function_signature, expressions::convert_expr},
+    type_inference::{BasicType, Context, GoType},
 };
 
-use crate::transform::convert_function_signature;
-use crate::type_inference::{BasicType, GoType};
-use crate::{transform::expressions::convert_expr, type_inference::Context};
+use super::transform_ident;
 
 /// This is used to hold type declarations that cannot be inserted in place but that need to be inserted somewhere.
 /// This is needed because Go allows for nameless structs and interfaces but rust does not so we must give them names and declare them separately then reference their names in place.
@@ -44,6 +46,7 @@ impl WithExtraTypeDecls {
 /// Returns the rust representation of a type declaration for the specified type with the given name along with any anonymus types that were made while making the passed type.
 /// The anonymus type declarations appear first in the returned `Vec` with the one with the passed name being last.
 pub fn convert_named_type(
+    // This name must be transformed to be safe in rust
     name: &str,
     typ: &Type,
     alias: bool,
@@ -72,7 +75,7 @@ pub fn convert_named_type(
             let typ = if arguments.len() > 0 {
                 format!("{typ}<{arguments}>")
             } else {
-                format!("{typ}")
+                typ.clone()
             };
             let typ = format!("type {name} = {typ};");
             extras.push(typ);
@@ -103,6 +106,7 @@ pub fn convert_named_type(
 }
 
 fn convert_interface(
+    // This name must be transformed to be safe to use in rust.
     name: &str,
     interface_type: &InterfaceType,
     context: &mut Context,
@@ -131,7 +135,7 @@ fn convert_interface(
         })
         .map(|method| {
             convert_function_signature(
-                method.name.name.as_str(),
+                &transform_ident(&method.name),
                 &None,
                 &method.typ,
                 &mut context.next_scope().unwrap(),
@@ -172,10 +176,7 @@ pub fn convert_go_type(typ: GoType, context: &mut Context) -> WithExtraTypeDecls
 
 pub fn convert_unnamed_type(typ: &Type, context: &mut Context) -> WithExtraTypeDecls {
     match typ {
-        Type::Name(name) => WithExtraTypeDecls {
-            typ: convert_name(name),
-            extras: vec![],
-        },
+        Type::Name(name) => WithExtraTypeDecls::single(convert_name(name)),
         Type::Instantiated(InstantiatedType { name, arguments }) => {
             let mut extras = vec![];
             let typ = convert_name(name);
@@ -200,7 +201,7 @@ pub fn convert_unnamed_type(typ: &Type, context: &mut Context) -> WithExtraTypeD
         Type::Array(ArrayType { len, typ, .. }) => {
             let len = convert_expr(len, context);
             let WithExtraTypeDecls { typ, extras } = convert_unnamed_type(typ, context);
-            let typ = format!["[{typ}; {len}]"];
+            let typ = format!("[{typ}; {len}]");
             WithExtraTypeDecls { extras, typ }
         }
         Type::Map(map_type) => convert_map_type(map_type, context),
@@ -252,7 +253,7 @@ pub fn convert_func_type(func_type: &FuncType, context: &mut Context) -> WithExt
                 if param.variadic {
                     params.push(format!("Vec<{typ}>"));
                 } else {
-                    params.push(format!("{typ}"));
+                    params.push(typ.clone());
                 }
             }
             names => {
@@ -261,7 +262,7 @@ pub fn convert_func_type(func_type: &FuncType, context: &mut Context) -> WithExt
                     if param.variadic && index == names.len() - 1 {
                         params.push(format!("Vec<{typ}>"));
                     } else {
-                        params.push(format!("{typ}"));
+                        params.push(typ.clone());
                     }
                 }
             }
@@ -272,11 +273,7 @@ pub fn convert_func_type(func_type: &FuncType, context: &mut Context) -> WithExt
     let mut result = vec![];
 
     for res in &func_type.result {
-        let WithExtraTypeDecls {
-            typ,
-            extras: res_extras,
-        } = convert_unnamed_type(&res.typ, context);
-        extras.extend(res_extras);
+        let typ = convert_unnamed_type(&res.typ, context).add_to(&mut extras);
         // unnamed
         if res.identifiers.is_empty() {
             result.push(typ.clone());
@@ -302,16 +299,10 @@ pub fn convert_func_type(func_type: &FuncType, context: &mut Context) -> WithExt
 
 fn convert_map_type(map_type: &MapType, context: &mut Context) -> WithExtraTypeDecls {
     let MapType { key, val, .. } = map_type;
-    let WithExtraTypeDecls {
-        typ: key,
-        mut extras,
-    } = convert_unnamed_type(&key, context);
-    let WithExtraTypeDecls {
-        typ: val,
-        extras: val_extras,
-    } = convert_unnamed_type(val, context);
-    extras.extend(val_extras);
-    let typ = format!["HashMap<{key}, {val}>"];
+    let mut extras = vec![];
+    let key = convert_unnamed_type(key, context).add_to(&mut extras);
+    let val = convert_unnamed_type(val, context).add_to(&mut extras);
+    let typ = format!("HashMap<{key}, {val}>");
     WithExtraTypeDecls { extras, typ }
 }
 
@@ -321,12 +312,14 @@ pub fn convert_name(name: &NameType) -> String {
         NameType::Qualified(qual_ident) => {
             format!(
                 "{}::{}",
-                qual_ident.package.name, qual_ident.identifier.name
+                transform_ident(&qual_ident.package),
+                transform_ident(&qual_ident.identifier)
             )
         }
     }
 }
 
+// This just exists to ensure we generate the correct names for the correct types, the internal fields are not used at all.
 enum AnonymousType<'a> {
     #[allow(dead_code)]
     Struct(&'a StructType),
@@ -357,13 +350,7 @@ fn convert_struct(name: &str, typ: &StructType, context: &mut Context) -> Vec<St
             Field::Named(field) => {
                 let typ = convert_unnamed_type(&field.typ, context).add_to(&mut decls);
                 for name in &field.name {
-                    let name = match name.name.as_str() {
-                        // _ is not a valid field name in rust so we must replace it.
-                        // This is hacky but should work for now.
-                        // TODO fix this
-                        "_" => "__",
-                        name => name,
-                    };
+                    let name = transform_ident(name);
                     fields.push(format!("{name}: {typ},",));
                 }
             }
@@ -381,8 +368,8 @@ fn convert_struct(name: &str, typ: &StructType, context: &mut Context) -> Vec<St
                 };
 
                 let name = match &field.typ {
-                    NameType::Ident(name) => &name.name,
-                    NameType::Qualified(name) => &name.identifier.name,
+                    NameType::Ident(name) => transform_ident(name),
+                    NameType::Qualified(name) => transform_ident(&name.identifier),
                 };
 
                 let typ = convert_name(&field.typ);

@@ -27,7 +27,8 @@ fn convert_short_variable_decl(decl: &ShortVarDecl, context: &mut Context) -> St
     let names = decl
         .name
         .iter()
-        .map(|name| name.name.clone())
+        .map(transform_ident)
+        .map(|name| format!("mut {name}"))
         .collect::<Vec<_>>();
     let values = decl
         .values
@@ -36,21 +37,9 @@ fn convert_short_variable_decl(decl: &ShortVarDecl, context: &mut Context) -> St
         .collect::<Vec<_>>();
 
     let names = match names.as_slice() {
-        [name] => match name.as_str() {
-            // Rust does not let us have mut on _ bindings
-            "_" => name.to_string(),
-            _ => format!("mut {name}"),
-        },
+        [name] => name.clone(),
         names => {
-            let names = names
-                .iter()
-                .map(|name| match name.as_str() {
-                    // Rust does not let us have mut on _ bindings
-                    "_" => name.to_string(),
-                    _ => format!("mut {name}"),
-                })
-                .collect::<Vec<_>>()
-                .join(", ");
+            let names = names.join(", ");
             format!("({names})")
         }
     };
@@ -68,6 +57,7 @@ fn convert_short_variable_decl(decl: &ShortVarDecl, context: &mut Context) -> St
 
 /// Converts variable short form declarations to rust patterns for the select statement.
 /// This function does not perform any type inference so will not output types on variables.
+// Outputted names do not have mut specifiers.
 fn convert_short_variable_decl_as_pattern(decl: &ShortVarDecl, context: &mut Context) -> String {
     let names = decl.name.iter().map(transform_ident).collect::<Vec<_>>();
     let value = convert_expr(&decl.values[0], context);
@@ -290,7 +280,7 @@ fn convert_branch_stmt(branch: &BranchStmt) -> String {
     let label = branch
         .ident
         .as_ref()
-        .map(|label| format!(" '{}", label.name))
+        .map(|label| format!(" '{}", transform_ident(label)))
         .unwrap_or_default();
     let control_flow = match &branch.key {
         Keyword::Continue => "continue",

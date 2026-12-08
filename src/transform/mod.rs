@@ -58,10 +58,11 @@ pub fn transform_ident(ident: &Ident) -> String {
     let name = ident.as_str();
     if KEYWORDS.contains(&name) {
         format!("r#{name}")
-    } else if name == "_" {
-        "__".to_string()
     } else {
-        name.to_string()
+        match name {
+            "_" => "__".to_string(),
+            name => name.to_string(),
+        }
     }
 }
 
@@ -96,7 +97,7 @@ pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -
             return const_decl
                 .specs
                 .iter()
-                .flat_map(|spec| spec.name.iter().map(|ident| ident.as_str()))
+                .flat_map(|spec| spec.name.iter().map(transform_ident))
                 .enumerate()
                 .map(|(value, name)| format!("const {name}{typ} = {value};"))
                 .collect::<Vec<_>>()
@@ -119,7 +120,7 @@ pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -
             return const_decl
                 .specs
                 .iter()
-                .flat_map(|spec| spec.name.iter().map(|ident| ident.as_str()))
+                .flat_map(|spec| spec.name.iter().map(transform_ident))
                 .enumerate()
                 .map(|(value, name)| format!("const {name}{typ} = {func}({value});"))
                 .collect::<Vec<_>>()
@@ -220,10 +221,12 @@ fn convert_function(func: &FuncDecl, context: &mut Context) -> String {
 
     let func = if let Some(body) = &func.body {
         let mut statements = convert_block_stmt(body, context);
+        // We insert the initialisation code like variables that in go are declared in the function result at the top of the rust function body, after the opening brace.
         statements.insert_str(1, initialisation_code.as_str());
         // Note that `convert_block_stmt` wraps the block in braces so we don't need to wrap the body of the function in braces here
         format!("{signature}{statements}")
     } else {
+        // If there is no function body then the function must be declared externally so we do the best to do the same in rust.
         format!("unsafe extern \"C\" {{{signature};}}")
     };
     if let Some(recv) = recv {
@@ -244,6 +247,7 @@ fn convert_function(func: &FuncDecl, context: &mut Context) -> String {
 
 // Returns the rust function signature as the first argument and any code that needs to be inserted at the top of the function scope for the second argument, such as variable declarations from named_returns.
 pub fn convert_function_signature(
+    // This name must already have been transformed to be safe for rust
     name: &str,
     recv: &Option<Vec<ParameterSpec>>,
     func: &FuncType,
@@ -310,10 +314,10 @@ pub fn convert_function_signature(
         };
     }
     if let Some(recv) = recv {
-        let name = &recv[0].identifiers.first();
+        let name = recv[0].identifiers.first().map(transform_ident);
         match name {
             None => params.insert(0, "&self".to_string()),
-            Some(name) => params.insert(0, format!("{ }:&mut Self", transform_ident(name))),
+            Some(name) => params.insert(0, format!("{name}:&mut Self")),
         }
     }
     let params = params.join(", ");
@@ -331,7 +335,7 @@ pub fn convert_function_signature(
             result.push(typ.clone());
         } else {
             for name in &res.identifiers {
-                let name = name.as_str();
+                let name = transform_ident(name);
                 result.push(typ.clone());
                 initialisation.push(format!("\nlet mut {name}: {typ} = Default::default();"));
             }
@@ -628,7 +632,7 @@ mod tests {
     fn transform_func_with_simple_type_assertion_expression() {
         assert_transformation(
             "package main;\nfunc test (){mytype.(int)}",
-            "fn test(){\nmytype.as::<int>()\n}",
+            "fn test(){\nmytype.as_type::<int>()\n}",
         );
     }
 
