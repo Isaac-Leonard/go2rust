@@ -3,10 +3,14 @@ A tool to help convert Golang code to rust.
 ## What it can do
 - Replaces variables with names of rust keywords with `r#name` where name is the variable name.
 ## What it cannot do
+It cannot always correctly transform type instantiations or index expressions and may get them confused due to the overlap in syntax.
+Issue [76971](https://github.com/golang/go/issues/76971) on the golang Go repository indicates that these cannot be distinguished during the parsing phase.
 ## Road map
 - Infer types for constant and static variables.
 - Provide an equivalent to the Go standard library.
 - Allow specifying custom hooks through dynamic library loading.
+- Resolve package imports for type inference.
+- Allow entire packages to be converted at once rather then having to convert each file individually.
 ## AI Usage
 For my fork of the Gosyn crate that this project relies on, AI was used by the project author to review a pull request I made and I did use the LLM generated feedback along with the AI generated test cases to fix issues with my original changes.
 
