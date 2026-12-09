@@ -9,12 +9,12 @@ use crate::{
     utils::VecExt,
 };
 
-use super::{GoType, Scope};
+use super::{GoType, Scope, ScopeKind};
 
 pub fn find_use_idents(ast: &File) -> Scope {
     // TODO Have this be an over arching scope for all files and have proper package scopes.
     let mut top_scope = Scope::new_universe();
-    let mut scope = Scope::default();
+    let mut scope = top_scope.add_sub_scope(Scope::new(ScopeKind::File));
     for decl in &ast.decl {
         match decl {
             Declaration::Type(decl) => add_type_decl_to_scope(decl, &mut scope),
@@ -27,7 +27,8 @@ pub fn find_use_idents(ast: &File) -> Scope {
                     // We treat function declarations as constants for now.
                     true,
                 );
-                let mut sub_scope = get_scope_for_function_type(&func_decl.typ);
+                let mut sub_scope =
+                    get_scope_for_function_type(&func_decl.typ, ScopeKind::FunctionDecl);
                 if let Some(recv) = &func_decl.recv {
                     // There can only be one reciever but just to be safe we do this properly
                     for param in recv {
@@ -45,7 +46,9 @@ pub fn find_use_idents(ast: &File) -> Scope {
             }
         }
     }
-    top_scope.add_sub_scope(scope);
+    // We need to end the borrow before returning the top level program scope.
+    drop(scope);
+
     top_scope
 }
 
@@ -53,15 +56,16 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
     match statement {
         Statement::Go(go) => scope.add_sub_scopes(find_idents_in_call(&go.call)),
         Statement::If(if_stmt) => {
+            // TODO Make a new scope regardless of the init statement.
             let scope = if let Some(init) = &if_stmt.init {
-                let mut init_scope = Scope::default();
+                let mut init_scope = Scope::new(ScopeKind::If);
                 find_idents_in_statement(init, &mut init_scope);
                 &mut *scope.add_sub_scope(init_scope)
             } else {
                 scope
             };
             scope.add_sub_scopes(find_idents_in_expression(&if_stmt.cond));
-            let mut if_scope = Scope::default();
+            let mut if_scope = Scope::new(ScopeKind::Block);
             find_idents_in_block(&if_stmt.body, &mut if_scope);
             scope.add_sub_scope(if_scope);
             if let Some(else_stmt) = &if_stmt.else_ {
@@ -70,7 +74,7 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
             }
         }
         Statement::For(for_stmt) => {
-            let mut scope = scope.add_sub_scope(Scope::default());
+            let mut scope = scope.add_sub_scope(Scope::new(ScopeKind::For));
             if let Some(init) = for_stmt.init.as_deref() {
                 find_idents_in_statement(init, &mut scope)
             }
@@ -90,7 +94,7 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
         }
         Statement::Defer(defer_stmt) => scope.add_sub_scopes(find_idents_in_call(&defer_stmt.call)),
         Statement::Block(block_stmt) => {
-            let mut sub_scope = Scope::default();
+            let mut sub_scope = Scope::new(ScopeKind::Block);
             for stmt in &block_stmt.list {
                 find_idents_in_statement(stmt, &mut sub_scope);
             }
@@ -98,7 +102,7 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
         }
         Statement::Range(range_stmt) => {
             scope.add_sub_scopes(find_idents_in_expression(&range_stmt.expr));
-            let mut scope = scope.add_sub_scope(Scope::default());
+            let mut scope = scope.add_sub_scope(Scope::new(ScopeKind::Range));
             if range_stmt.op == Some(Operator::Define) {
                 if let Some(key) = &range_stmt.key {
                     if let Expression::Ident(key) = key {
@@ -149,7 +153,7 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
             }
         }
         Statement::Switch(SwitchStmt::Expr(switch)) => {
-            let mut scope = scope.add_sub_scope(Scope::default());
+            let mut scope = scope.add_sub_scope(Scope::new(ScopeKind::ExprSwitch));
             if let Some(init) = switch.init.as_deref() {
                 find_idents_in_statement(init, &mut scope);
             }
@@ -160,7 +164,7 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
                 for expr in &clause.list {
                     scope.add_sub_scopes(find_idents_in_expression(expr));
                 }
-                let mut clause_scope = Scope::default();
+                let mut clause_scope = Scope::new(ScopeKind::Block);
                 for stmt in &clause.body {
                     find_idents_in_statement(stmt, &mut clause_scope)
                 }
@@ -168,13 +172,13 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
             }
         }
         Statement::Switch(SwitchStmt::Type(switch)) => {
-            let mut scope = scope.add_sub_scope(Scope::default());
+            let mut scope = scope.add_sub_scope(Scope::new(ScopeKind::TypeSwitch));
             if let Some(init) = switch.init.as_deref() {
                 find_idents_in_statement(init, &mut scope);
             }
             scope.add_sub_scopes(find_idents_in_expression(&switch.tag));
             for clause in &switch.block.body {
-                let mut clause_scope = Scope::default();
+                let mut clause_scope = Scope::new(ScopeKind::Block);
                 for typ in &clause.list {
                     scope.add_sub_scopes(find_scopes_in_type(typ));
                     if let Some(decl) = &switch.decl {
@@ -192,8 +196,9 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
             }
         }
         Statement::Select(select_stmt) => {
+            // TODO Add top level scope for select statements.
             for clause in &select_stmt.body.body {
-                let mut scope = scope.add_sub_scope(Scope::default());
+                let mut scope = scope.add_sub_scope(Scope::new(ScopeKind::Block));
                 // TODO Look if we need to analyse the comm expression to create sub scopes in the main scope or the clause scope.
                 // This should be good for now and is how I believe it should behave.
                 if let Some(comm) = clause.comm.as_deref() {
@@ -330,7 +335,7 @@ fn find_idents_in_expression(exp: &Expression) -> Vec<Scope> {
             idents
         }
         Expression::FuncLit(func_lit) => {
-            let mut scope = get_scope_for_function_type(&func_lit.typ);
+            let mut scope = get_scope_for_function_type(&func_lit.typ, ScopeKind::FunctionLit);
             find_idents_in_block(&func_lit.body, &mut scope);
             vec![scope]
         }
@@ -415,12 +420,15 @@ fn find_scopes_in_type(typ: &Type) -> Vec<Scope> {
             .iter()
             .flat_map(|element| match element {
                 InterfaceElem::Method(method_elem) => {
-                    vec![get_scope_for_function_type(&method_elem.typ)]
+                    vec![get_scope_for_function_type(
+                        &method_elem.typ,
+                        ScopeKind::InterfaceMethod,
+                    )]
                 }
                 InterfaceElem::Type(type_elem) => find_scopes_in_type_elem(type_elem),
             })
             .collect(),
-        Type::Function(func_type) => vec![get_scope_for_function_type(func_type)],
+        Type::Function(func_type) => vec![get_scope_for_function_type(func_type, ScopeKind::Type)],
     }
 }
 
@@ -437,8 +445,8 @@ fn find_scopes_in_type_elem(type_elem: &TypeElem) -> Vec<Scope> {
         .collect()
 }
 
-fn get_scope_for_function_type(func_type: &FuncType) -> Scope {
-    let mut scope = Scope::default();
+fn get_scope_for_function_type(func_type: &FuncType, scope_kind: ScopeKind) -> Scope {
+    let mut scope = Scope::new(scope_kind);
     for type_param in &func_type.typ_params {
         let typ = GoType::TypeParam(type_param.constraint.clone());
         scope.add_sub_scopes(find_scopes_in_type_elem(&type_param.constraint));

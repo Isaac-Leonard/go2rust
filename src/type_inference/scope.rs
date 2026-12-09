@@ -7,7 +7,7 @@ use std::{
 use super::{BasicType, GoType};
 
 /// Contains lists of variables declared and used in a given program scope such as the entire program or a function.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Scope {
     //Named generics, or declared types in this scope
     pub types: HashMap<String, GoType>,
@@ -17,9 +17,20 @@ pub struct Scope {
     // TODO Try remove this
     // We had it as just a normal field but eventually this didn't work with the Context struct.
     pub sub_scopes: Vec<Rc<RefCell<Scope>>>,
+    // This is mainly for debugging and catching program errors.
+    kind: ScopeKind,
 }
 
 impl Scope {
+    pub fn new(kind: ScopeKind) -> Self {
+        Self {
+            types: Default::default(),
+            variables: Default::default(),
+            sub_scopes: vec![],
+            kind,
+        }
+    }
+
     pub fn new_universe() -> Self {
         Self {
             types: [
@@ -78,6 +89,7 @@ impl Scope {
             })
             .collect(),
             sub_scopes: vec![],
+            kind: ScopeKind::Universe,
         }
     }
 
@@ -136,4 +148,21 @@ pub struct Variable {
     pub name: String,
     pub typ: GoType,
     pub constant: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ScopeKind {
+    FunctionDecl,
+    FunctionLit,
+    Type,
+    If,
+    For,
+    Range,
+    ExprSwitch,
+    TypeSwitch,
+    Block,
+    File,
+    Package,
+    Universe,
+    InterfaceMethod,
 }
