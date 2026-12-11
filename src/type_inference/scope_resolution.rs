@@ -1,12 +1,11 @@
+use std::cell::RefMut;
+
 use gosyn::token::Operator;
 
-use crate::{
-    ast::{
-        BlockStmt, Call, DeclStmt, Declaration, Element, Expression, Field, File, FuncType, Ident,
-        InterfaceElem, KeyedElement, LiteralValue, NameType, ParameterSpec, Statement, SwitchStmt,
-        Type, TypeElem, TypeTerm,
-    },
-    utils::VecExt,
+use crate::ast::{
+    BlockStmt, Call, DeclStmt, Declaration, Element, Expression, Field, File, FuncType, Ident,
+    InterfaceElem, KeyedElement, LiteralValue, NameType, ParameterSpec, Statement, SwitchStmt,
+    Type, TypeElem, TypeTerm, UnderLyingType,
 };
 
 use super::{GoType, Scope, ScopeKind};
@@ -14,7 +13,7 @@ use super::{GoType, Scope, ScopeKind};
 pub fn find_use_idents(ast: &File) -> Scope {
     // TODO Have this be an over arching scope for all files and have proper package scopes.
     let mut top_scope = Scope::new_universe();
-    let mut scope = top_scope.add_sub_scope(Scope::new(ScopeKind::File));
+    let mut scope = top_scope.new_sub_scope(ScopeKind::File);
     for decl in &ast.decl {
         match decl {
             Declaration::Type(decl) => add_type_decl_to_scope(decl, &mut scope),
@@ -27,12 +26,15 @@ pub fn find_use_idents(ast: &File) -> Scope {
                     // We treat function declarations as constants for now.
                     true,
                 );
-                let mut sub_scope =
-                    get_scope_for_function_type(&func_decl.typ, ScopeKind::FunctionDecl);
+                let mut sub_scope = get_scope_for_function_type(
+                    &func_decl.typ,
+                    ScopeKind::FunctionDecl,
+                    &mut scope,
+                );
                 if let Some(recv) = &func_decl.recv {
                     // There can only be one reciever but just to be safe we do this properly
                     for param in recv {
-                        scope.add_sub_scopes(find_scopes_in_type(&param.typ));
+                        find_scopes_in_type(&param.typ, &mut sub_scope);
                         let typ = GoType::Declared(param.typ.clone());
                         for name in &param.identifiers {
                             sub_scope.add_variable(name.name.clone(), typ.clone(), false);
@@ -42,7 +44,6 @@ pub fn find_use_idents(ast: &File) -> Scope {
                 if let Some(body) = &func_decl.body {
                     find_idents_in_block(body, &mut sub_scope)
                 }
-                scope.add_sub_scope(sub_scope);
             }
         }
     }
@@ -54,27 +55,24 @@ pub fn find_use_idents(ast: &File) -> Scope {
 
 fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
     match statement {
-        Statement::Go(go) => scope.add_sub_scopes(find_idents_in_call(&go.call)),
+        Statement::Go(go) => find_idents_in_call(&go.call, scope),
         Statement::If(if_stmt) => {
             // TODO Make a new scope regardless of the init statement.
-            let scope = if let Some(init) = &if_stmt.init {
-                let mut init_scope = Scope::new(ScopeKind::If);
-                find_idents_in_statement(init, &mut init_scope);
-                &mut *scope.add_sub_scope(init_scope)
-            } else {
-                scope
+            let mut scope = scope.new_sub_scope(ScopeKind::If);
+            if let Some(init) = &if_stmt.init {
+                find_idents_in_statement(init, &mut scope);
             };
-            scope.add_sub_scopes(find_idents_in_expression(&if_stmt.cond));
-            let mut if_scope = Scope::new(ScopeKind::Block);
+            find_idents_in_expression(&if_stmt.cond, &mut scope);
+            let mut if_scope = scope.new_sub_scope(ScopeKind::Block);
             find_idents_in_block(&if_stmt.body, &mut if_scope);
-            scope.add_sub_scope(if_scope);
+            drop(if_scope);
             if let Some(else_stmt) = &if_stmt.else_ {
                 // We don't create a separate scope here because one will be created already as the else statement must be an if statement or a block.
-                find_idents_in_statement(else_stmt, scope);
+                find_idents_in_statement(else_stmt, &mut scope);
             }
         }
         Statement::For(for_stmt) => {
-            let mut scope = scope.add_sub_scope(Scope::new(ScopeKind::For));
+            let mut scope = scope.new_sub_scope(ScopeKind::For);
             if let Some(init) = for_stmt.init.as_deref() {
                 find_idents_in_statement(init, &mut scope)
             }
@@ -86,23 +84,18 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
             }
             find_idents_in_block(&for_stmt.body, &mut scope);
         }
-        Statement::Send(send_stmt) => {
-            scope.add_sub_scopes(find_idents_in_expression(&send_stmt.value))
-        }
-        Statement::Expr(expr_stmt) => {
-            scope.add_sub_scopes(find_idents_in_expression(&expr_stmt.expr))
-        }
-        Statement::Defer(defer_stmt) => scope.add_sub_scopes(find_idents_in_call(&defer_stmt.call)),
+        Statement::Send(send_stmt) => find_idents_in_expression(&send_stmt.value, scope),
+        Statement::Expr(expr_stmt) => find_idents_in_expression(&expr_stmt.expr, scope),
+        Statement::Defer(defer_stmt) => find_idents_in_call(&defer_stmt.call, scope),
         Statement::Block(block_stmt) => {
-            let mut sub_scope = Scope::new(ScopeKind::Block);
+            let mut sub_scope = scope.new_sub_scope(ScopeKind::Block);
             for stmt in &block_stmt.list {
                 find_idents_in_statement(stmt, &mut sub_scope);
             }
-            scope.add_sub_scope(sub_scope);
         }
         Statement::Range(range_stmt) => {
-            scope.add_sub_scopes(find_idents_in_expression(&range_stmt.expr));
-            let mut scope = scope.add_sub_scope(Scope::new(ScopeKind::Range));
+            find_idents_in_expression(&range_stmt.expr, scope);
+            let mut scope = scope.new_sub_scope(ScopeKind::Range);
             if range_stmt.op == Some(Operator::Define) {
                 if let Some(key) = &range_stmt.key {
                     if let Expression::Ident(key) = key {
@@ -124,10 +117,10 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
                 }
             } else {
                 if let Some(key) = &range_stmt.key {
-                    scope.add_sub_scopes(find_idents_in_expression(key));
+                    find_idents_in_expression(key, &mut scope);
                 }
                 if let Some(value) = &range_stmt.value {
-                    scope.add_sub_scopes(find_idents_in_expression(value));
+                    find_idents_in_expression(value, &mut scope);
                 }
             }
             find_idents_in_block(&range_stmt.body, &mut scope);
@@ -136,51 +129,50 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
             // a labeled statement does not need a new scope unless it's an if or for statement or something in which case a new scope will be made for that statement specificly.
             find_idents_in_statement(&labeled_stmt.stmt, scope)
         }
-        Statement::IncDec(inc_dec_stmt) => {
-            scope.add_sub_scopes(find_idents_in_expression(&inc_dec_stmt.expr))
-        }
+        Statement::IncDec(inc_dec_stmt) => find_idents_in_expression(&inc_dec_stmt.expr, scope),
         Statement::Assign(assign_stmt) => {
             for exp in &assign_stmt.left {
-                scope.add_sub_scopes(find_idents_in_expression(exp));
+                find_idents_in_expression(exp, scope);
             }
             for exp in &assign_stmt.right {
-                scope.add_sub_scopes(find_idents_in_expression(exp));
+                find_idents_in_expression(exp, scope);
             }
         }
         Statement::Return(return_stmt) => {
             for ret in &return_stmt.ret {
-                scope.add_sub_scopes(find_idents_in_expression(ret))
+                find_idents_in_expression(ret, scope)
             }
         }
         Statement::Switch(SwitchStmt::Expr(switch)) => {
-            let mut scope = scope.add_sub_scope(Scope::new(ScopeKind::ExprSwitch));
+            let mut scope = scope.new_sub_scope(ScopeKind::ExprSwitch);
             if let Some(init) = switch.init.as_deref() {
                 find_idents_in_statement(init, &mut scope);
             }
             if let Some(tag) = &switch.tag {
-                scope.add_sub_scopes(find_idents_in_expression(tag));
+                find_idents_in_expression(tag, &mut scope);
             }
             for clause in &switch.block.body {
                 for expr in &clause.list {
-                    scope.add_sub_scopes(find_idents_in_expression(expr));
+                    find_idents_in_expression(expr, &mut scope);
                 }
-                let mut clause_scope = Scope::new(ScopeKind::Block);
+                let mut clause_scope = scope.new_sub_scope(ScopeKind::Block);
                 for stmt in &clause.body {
                     find_idents_in_statement(stmt, &mut clause_scope)
                 }
-                scope.add_sub_scope(clause_scope);
             }
         }
         Statement::Switch(SwitchStmt::Type(switch)) => {
-            let mut scope = scope.add_sub_scope(Scope::new(ScopeKind::TypeSwitch));
+            let mut scope = scope.new_sub_scope(ScopeKind::TypeSwitch);
             if let Some(init) = switch.init.as_deref() {
                 find_idents_in_statement(init, &mut scope);
             }
-            scope.add_sub_scopes(find_idents_in_expression(&switch.tag));
+            find_idents_in_expression(&switch.tag, &mut scope);
             for clause in &switch.block.body {
-                let mut clause_scope = Scope::new(ScopeKind::Block);
                 for typ in &clause.list {
-                    scope.add_sub_scopes(find_scopes_in_type(typ));
+                    find_scopes_in_type(typ, &mut scope);
+                }
+                let mut clause_scope = scope.new_sub_scope(ScopeKind::Block);
+                for typ in &clause.list {
                     if let Some(decl) = &switch.decl {
                         clause_scope.add_variable(
                             decl.as_str().to_string(),
@@ -192,13 +184,12 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
                 for stmt in &clause.body {
                     find_idents_in_statement(stmt, &mut clause_scope)
                 }
-                scope.add_sub_scope(clause_scope);
             }
         }
         Statement::Select(select_stmt) => {
             // TODO Add top level scope for select statements.
             for clause in &select_stmt.body.body {
-                let mut scope = scope.add_sub_scope(Scope::new(ScopeKind::Block));
+                let mut scope = scope.new_sub_scope(ScopeKind::Block);
                 // TODO Look if we need to analyse the comm expression to create sub scopes in the main scope or the clause scope.
                 // This should be good for now and is how I believe it should behave.
                 if let Some(comm) = clause.comm.as_deref() {
@@ -219,7 +210,7 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
                 scope.add_variable(name.name.clone(), GoType::Unknown, false);
             }
             for value in &short_var_decl.values {
-                scope.add_sub_scopes(find_idents_in_expression(value));
+                find_idents_in_expression(value, scope);
             }
         }
         Statement::Branch(_) | Statement::Empty(_) => {
@@ -231,7 +222,7 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
 fn add_variable_decl_to_scope(decl: &crate::ast::Decl<crate::ast::VarSpec>, scope: &mut Scope) {
     for variables in &decl.specs {
         let typ = if let Some(typ) = &variables.typ {
-            scope.add_sub_scopes(find_scopes_in_type(typ));
+            find_scopes_in_type(typ, scope);
             typ.clone().into()
         } else {
             GoType::Unknown
@@ -242,7 +233,7 @@ fn add_variable_decl_to_scope(decl: &crate::ast::Decl<crate::ast::VarSpec>, scop
         }
 
         for value in &variables.values {
-            scope.add_sub_scopes(find_idents_in_expression(value));
+            find_idents_in_expression(value, scope);
         }
     }
 }
@@ -263,7 +254,7 @@ fn add_const_decl_to_scope(decl: &crate::ast::Decl<crate::ast::ConstSpec>, scope
 
 fn add_type_decl_to_scope(decl: &crate::ast::Decl<crate::ast::TypeSpec>, scope: &mut Scope) {
     for spec in &decl.specs {
-        scope.add_sub_scopes(find_scopes_in_type(&spec.typ));
+        find_scopes_in_type(&spec.typ, scope);
         scope.add_type(spec.name.name.clone(), spec.typ.clone());
         if let Type::Name(NameType::Ident(name)) = &spec.typ
             && !spec.alias
@@ -296,167 +287,154 @@ fn find_idents_in_block(block: &BlockStmt, scope: &mut Scope) {
     }
 }
 
-fn find_idents_in_expression(exp: &Expression) -> Vec<Scope> {
+fn find_idents_in_expression(exp: &Expression, scope: &mut Scope) {
     match exp {
         Expression::Index(index) => {
-            let left = find_idents_in_expression(&index.left);
-            let right = find_idents_in_expression(&index.index);
-            left.concat(right)
+            find_idents_in_expression(&index.left, scope);
+            find_idents_in_expression(&index.index, scope);
         }
         Expression::Operation(op) => {
-            let left = find_idents_in_expression(&op.x);
+            find_idents_in_expression(&op.x, scope);
             if let Some(right) = &op.y {
-                let right = find_idents_in_expression(right);
-                left.concat(right)
+                find_idents_in_expression(right, scope);
             } else {
-                left
             }
         }
         Expression::List(list) => {
-            let mut idents = vec![];
             for exp in list {
-                idents.extend(find_idents_in_expression(exp));
+                find_idents_in_expression(exp, scope);
             }
-            idents
         }
-        Expression::Call(call) => find_idents_in_call(call),
+        Expression::Call(call) => find_idents_in_call(call, scope),
         Expression::IndexList(index_list) => {
-            let mut idents = find_idents_in_expression(&index_list.left);
+            find_idents_in_expression(&index_list.left, scope);
             for index in &index_list.indices {
-                idents.extend(find_idents_in_expression(index));
+                find_idents_in_expression(index, scope);
             }
-            idents
         }
         Expression::Slice(slice) => {
-            let mut idents = find_idents_in_expression(&slice.left);
+            find_idents_in_expression(&slice.left, scope);
             for index in slice.index.iter().flatten() {
-                idents.extend(find_idents_in_expression(index));
+                find_idents_in_expression(index, scope);
             }
-            idents
         }
         Expression::FuncLit(func_lit) => {
-            let mut scope = get_scope_for_function_type(&func_lit.typ, ScopeKind::FunctionLit);
+            let mut scope =
+                get_scope_for_function_type(&func_lit.typ, ScopeKind::FunctionLit, scope);
             find_idents_in_block(&func_lit.body, &mut scope);
-            vec![scope]
         }
         Expression::Ellipsis(ellipsis) => {
             if let Some(elt) = ellipsis.elt.as_deref() {
-                find_idents_in_expression(elt)
-            } else {
-                vec![]
+                find_idents_in_expression(elt, scope)
             }
         }
-        Expression::Selector(selector) => {
-            let idents = find_idents_in_expression(&selector.x);
-            // idents.push(Referenced(selector.sel.name.clone()));
-            idents
+        Expression::Selector(selector) => find_idents_in_expression(&selector.x, scope),
+        Expression::Range(range_expr) => find_idents_in_expression(&range_expr.right, scope),
+        Expression::Star(star_expression) => {
+            find_idents_in_expression(&star_expression.right, scope)
         }
-        Expression::Range(range_expr) => find_idents_in_expression(&range_expr.right),
-        Expression::Star(star_expression) => find_idents_in_expression(&star_expression.right),
-        Expression::Paren(paren_expression) => find_idents_in_expression(&paren_expression.expr),
+        Expression::Paren(paren_expression) => {
+            find_idents_in_expression(&paren_expression.expr, scope)
+        }
         Expression::TypeAssert(type_assertion) => {
-            let left = find_idents_in_expression(&type_assertion.left);
+            find_idents_in_expression(&type_assertion.left, scope);
             if let Some(right) = &type_assertion.right {
-                let right = find_scopes_in_type(right);
-                left.concat(right)
-            } else {
-                left
+                find_scopes_in_type(right, scope);
             }
         }
-        Expression::CompositeLit(composite_lit) => find_scopes_in_literal_value(&composite_lit.val),
-        Expression::Type(typ) => find_scopes_in_type(typ),
-        Expression::Ident(_) | Expression::BasicLit(_) => vec![],
+        Expression::CompositeLit(composite_lit) => {
+            find_scopes_in_literal_value(&composite_lit.val, scope)
+        }
+        Expression::Type(typ) => find_scopes_in_type(typ, scope),
+        Expression::Ident(_) | Expression::BasicLit(_) => {}
     }
 }
 
-fn find_scopes_in_literal_value(val: &LiteralValue) -> Vec<Scope> {
-    val.values
-        .iter()
-        .flat_map(|KeyedElement { key, val }| {
-            let key_scopes = key
-                .as_ref()
-                .map(|key| match key {
-                    Element::Expr(expression) => find_idents_in_expression(expression),
-                    Element::LitValue(literal_value) => find_scopes_in_literal_value(literal_value),
-                })
-                .unwrap_or_default();
-            let val_scopes = match val {
-                Element::Expr(expression) => find_idents_in_expression(expression),
-                Element::LitValue(literal_value) => find_scopes_in_literal_value(literal_value),
-            };
-            key_scopes.concat(val_scopes)
-        })
-        .collect()
+fn find_scopes_in_literal_value(val: &LiteralValue, scope: &mut Scope) {
+    for KeyedElement { key, val } in &val.values {
+        if let Some(key) = key {
+            match key {
+                Element::Expr(expression) => find_idents_in_expression(expression, scope),
+                Element::LitValue(literal_value) => {
+                    find_scopes_in_literal_value(literal_value, scope)
+                }
+            }
+        }
+        match val {
+            Element::Expr(expression) => find_idents_in_expression(expression, scope),
+            Element::LitValue(literal_value) => find_scopes_in_literal_value(literal_value, scope),
+        };
+    }
 }
 
-fn find_scopes_in_type(typ: &Type) -> Vec<Scope> {
+fn find_scopes_in_type(typ: &Type, scope: &mut Scope) {
     match typ {
         Type::Map(map_type) => {
-            let key = find_scopes_in_type(&map_type.key);
-            let val = find_scopes_in_type(&map_type.val);
-            key.concat(val)
+            find_scopes_in_type(&map_type.key, scope);
+            find_scopes_in_type(&map_type.val, scope)
         }
-        Type::Array(array_type) => find_scopes_in_type(&array_type.typ),
-        Type::Slice(slice_type) => find_scopes_in_type(&slice_type.typ),
-        Type::Channel(channel_type) => find_scopes_in_type(&channel_type.typ),
-        Type::Pointer(pointer_type) => find_scopes_in_type(&pointer_type.typ),
-        Type::Paren(typ) => find_scopes_in_type(&typ.typ),
-        Type::Name(_name_type) => vec![],
-        Type::Instantiated(instantiated_type) => instantiated_type
-            .arguments
-            .iter()
-            .flat_map(find_scopes_in_type)
-            .collect(),
-        Type::Struct(struct_type) => struct_type
-            .fields
-            .iter()
-            .flat_map(|field| match &field.field {
-                Field::Named(named_field) => find_scopes_in_type(&named_field.typ),
-                Field::Embedded(_embedded_field) => vec![],
-            })
-            .collect(),
-        Type::Interface(interface_type) => interface_type
-            .elements
-            .iter()
-            .flat_map(|element| match element {
-                InterfaceElem::Method(method_elem) => {
-                    vec![get_scope_for_function_type(
-                        &method_elem.typ,
-                        ScopeKind::InterfaceMethod,
-                    )]
+        Type::Array(array_type) => find_scopes_in_type(&array_type.typ, scope),
+        Type::Slice(slice_type) => find_scopes_in_type(&slice_type.typ, scope),
+        Type::Channel(channel_type) => find_scopes_in_type(&channel_type.typ, scope),
+        Type::Pointer(pointer_type) => find_scopes_in_type(&pointer_type.typ, scope),
+        Type::Paren(typ) => find_scopes_in_type(&typ.typ, scope),
+        Type::Name(_name_type) => {}
+        Type::Instantiated(instantiated_type) => {
+            for typ in &instantiated_type.arguments {
+                find_scopes_in_type(typ, scope)
+            }
+        }
+        Type::Struct(struct_type) => {
+            for field in &struct_type.fields {
+                if let Field::Named(named_field) = &field.field {
+                    find_scopes_in_type(&named_field.typ, scope)
                 }
-                InterfaceElem::Type(type_elem) => find_scopes_in_type_elem(type_elem),
-            })
-            .collect(),
-        Type::Function(func_type) => vec![get_scope_for_function_type(func_type, ScopeKind::Type)],
+            }
+        }
+        Type::Interface(interface_type) => {
+            for element in &interface_type.elements {
+                match element {
+                    InterfaceElem::Method(method_elem) => {
+                        let _ = get_scope_for_function_type(
+                            &method_elem.typ,
+                            ScopeKind::InterfaceMethod,
+                            scope,
+                        );
+                    }
+                    InterfaceElem::Type(type_elem) => find_scopes_in_type_elem(type_elem, scope),
+                }
+            }
+        }
+        Type::Function(func_type) => {
+            let _ = get_scope_for_function_type(func_type, ScopeKind::Type, scope);
+        }
     }
 }
 
-fn find_scopes_in_type_elem(type_elem: &TypeElem) -> Vec<Scope> {
-    type_elem
-        .types
-        .iter()
-        .flat_map(|term| match term {
-            TypeTerm::Type(typ) => find_scopes_in_type(typ),
-            TypeTerm::UnderLyingType(under_lying_type) => {
-                find_scopes_in_type(&under_lying_type.typ)
-            }
-        })
-        .collect()
+fn find_scopes_in_type_elem(type_elem: &TypeElem, scope: &mut Scope) {
+    type_elem.types.iter().for_each(|term| match term {
+        TypeTerm::Type(typ) | TypeTerm::UnderLyingType(UnderLyingType { typ }) => {
+            find_scopes_in_type(typ, scope)
+        }
+    })
 }
 
-fn get_scope_for_function_type(func_type: &FuncType, scope_kind: ScopeKind) -> Scope {
-    let mut scope = Scope::new(scope_kind);
+fn get_scope_for_function_type<'a>(
+    func_type: &FuncType,
+    scope_kind: ScopeKind,
+    scope: &'a mut Scope,
+) -> RefMut<'a, Scope> {
+    let mut scope = scope.new_sub_scope(scope_kind);
     for type_param in &func_type.typ_params {
         let typ = GoType::TypeParam(type_param.constraint.clone());
-        scope.add_sub_scopes(find_scopes_in_type_elem(&type_param.constraint));
+        find_scopes_in_type_elem(&type_param.constraint, &mut scope);
         for name in &type_param.name {
             scope.add_type(name.name.clone(), typ.clone());
         }
     }
 
     for param in &func_type.params {
-        scope.add_sub_scopes(find_scopes_in_type(&param.typ));
+        find_scopes_in_type(&param.typ, &mut scope);
         let typ = GoType::Declared(param.typ.clone());
         for name in &param.identifiers {
             scope.add_variable(name.name.clone(), typ.clone(), false);
@@ -464,7 +442,7 @@ fn get_scope_for_function_type(func_type: &FuncType, scope_kind: ScopeKind) -> S
     }
 
     for param in &func_type.result {
-        scope.add_sub_scopes(find_scopes_in_type(&param.typ));
+        find_scopes_in_type(&param.typ, &mut scope);
         let typ = GoType::Declared(param.typ.clone());
         for name in &param.identifiers {
             scope.add_variable(name.name.clone(), typ.clone(), false);
@@ -474,12 +452,11 @@ fn get_scope_for_function_type(func_type: &FuncType, scope_kind: ScopeKind) -> S
     scope
 }
 
-pub fn find_idents_in_call(call: &Call) -> Vec<Scope> {
-    let mut idents = find_idents_in_expression(&call.func);
+pub fn find_idents_in_call(call: &Call, scope: &mut Scope) {
+    find_idents_in_expression(&call.func, scope);
     for arg in &call.args {
-        idents.extend(find_idents_in_expression(arg));
+        find_idents_in_expression(arg, scope);
     }
-    idents
 }
 
 #[cfg(test)]
@@ -947,58 +924,23 @@ pub mod test {
         let scope = get_scope_for("package main\nfunc test(){\nif true {}}");
         assert_eq!(scope.sub_scopes.len(), 1);
 
-        assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 1);
+        let file_scope = scope.sub_scopes[0].borrow();
+        assert_eq!(file_scope.sub_scopes.len(), 1);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .types
-                .len(),
-            0
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .variables
-                .len(),
-            0
-        );
+        let function_scope = file_scope.sub_scopes[0].borrow();
+        assert_eq!(function_scope.types.len(), 0);
+        assert_eq!(function_scope.variables.len(), 0);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes
-                .len(),
-            1
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .types
-                .len(),
-            0
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .variables
-                .len(),
-            0
-        );
+        assert_eq!(function_scope.sub_scopes.len(), 1);
+        let if_scope = function_scope.sub_scopes[0].borrow();
+        assert_eq!(if_scope.types.len(), 0);
+        assert_eq!(if_scope.variables.len(), 0);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .sub_scopes
-                .len(),
-            0
-        );
+        assert_eq!(if_scope.sub_scopes.len(), 1);
+
+        let if_block_scope = if_scope.sub_scopes[0].borrow();
+        assert_eq!(if_block_scope.types.len(), 0);
+        assert_eq!(if_block_scope.variables.len(), 0);
     }
 
     #[test]
@@ -1006,92 +948,25 @@ pub mod test {
         let scope = get_scope_for("package main\nfunc test(){\nif ok:=check(); ok {}}");
         assert_eq!(scope.sub_scopes.len(), 1);
 
-        assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 1);
+        let file_scope = scope.sub_scopes[0].borrow();
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .types
-                .len(),
-            0
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .variables
-                .len(),
-            0
-        );
+        assert_eq!(file_scope.sub_scopes.len(), 1);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes
-                .len(),
-            1
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .types
-                .len(),
-            0
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .variables
-                .len(),
-            1
-        );
+        let function_scope = file_scope.sub_scopes[0].borrow();
+        assert_eq!(function_scope.types.len(), 0);
+        assert_eq!(function_scope.variables.len(), 0);
+        assert_eq!(function_scope.sub_scopes.len(), 1);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .sub_scopes
-                .len(),
-            1
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .types
-                .len(),
-            0
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .variables
-                .len(),
-            0
-        );
+        let if_scope = function_scope.sub_scopes[0].borrow();
+        assert_eq!(if_scope.types.len(), 0);
+        assert_eq!(if_scope.variables.len(), 1);
+        assert_eq!(if_scope.sub_scopes.len(), 1);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .sub_scopes
-                .len(),
-            0
-        );
+        let if_block_scope = if_scope.sub_scopes[0].borrow();
+        assert_eq!(if_block_scope.types.len(), 0);
+        assert_eq!(if_block_scope.variables.len(), 0);
+
+        assert_eq!(if_block_scope.sub_scopes.len(), 0);
     }
 
     #[test]
@@ -1099,87 +974,28 @@ pub mod test {
         let scope = get_scope_for("package main\nfunc test(){\nif true {} else {};}");
         assert_eq!(scope.sub_scopes.len(), 1);
 
-        assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 1);
+        let file_scope = scope.sub_scopes[0].borrow();
+        assert_eq!(file_scope.sub_scopes.len(), 1);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .types
-                .len(),
-            0
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .variables
-                .len(),
-            0
-        );
+        let function_scope = file_scope.sub_scopes[0].borrow();
+        assert_eq!(function_scope.types.len(), 0);
+        assert_eq!(function_scope.variables.len(), 0);
+        assert_eq!(function_scope.sub_scopes.len(), 1);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes
-                .len(),
-            2
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .types
-                .len(),
-            0
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .variables
-                .len(),
-            0
-        );
+        let if_scope = function_scope.sub_scopes[0].borrow();
+        assert_eq!(if_scope.types.len(), 0);
+        assert_eq!(if_scope.variables.len(), 0);
+        assert_eq!(if_scope.sub_scopes.len(), 2);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .sub_scopes
-                .len(),
-            0
-        );
+        let if_block_scope = if_scope.sub_scopes[0].borrow();
+        assert_eq!(if_block_scope.types.len(), 0);
+        assert_eq!(if_block_scope.variables.len(), 0);
+        assert_eq!(if_block_scope.sub_scopes.len(), 0);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[1]
-                .borrow()
-                .types
-                .len(),
-            0
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[1]
-                .borrow()
-                .variables
-                .len(),
-            0
-        );
-
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[1]
-                .borrow()
-                .sub_scopes
-                .len(),
-            0
-        );
+        let if_else_scope = if_scope.sub_scopes[0].borrow();
+        assert_eq!(if_else_scope.types.len(), 0);
+        assert_eq!(if_else_scope.variables.len(), 0);
+        assert_eq!(if_else_scope.sub_scopes.len(), 0);
     }
 
     #[test]
@@ -1188,116 +1004,38 @@ pub mod test {
             get_scope_for("package main\nfunc test(){\nif true {} else if false {} else {};}");
         assert_eq!(scope.sub_scopes.len(), 1);
 
-        assert_eq!(scope.sub_scopes[0].borrow().sub_scopes.len(), 1);
+        let file_scope = scope.sub_scopes[0].borrow();
+        assert_eq!(file_scope.sub_scopes.len(), 1);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .types
-                .len(),
-            0
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .variables
-                .len(),
-            0
-        );
+        let function_scope = file_scope.sub_scopes[0].borrow();
+        assert_eq!(function_scope.types.len(), 0);
+        assert_eq!(function_scope.variables.len(), 0);
+        assert_eq!(function_scope.sub_scopes.len(), 1);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes
-                .len(),
-            3
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .types
-                .len(),
-            0
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .variables
-                .len(),
-            0
-        );
+        let if_scope = function_scope.sub_scopes[0].borrow();
+        assert_eq!(if_scope.types.len(), 0);
+        assert_eq!(if_scope.variables.len(), 0);
+        assert_eq!(if_scope.sub_scopes.len(), 2);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[0]
-                .borrow()
-                .sub_scopes
-                .len(),
-            0
-        );
+        let if_block_scope = if_scope.sub_scopes[0].borrow();
+        assert_eq!(if_block_scope.types.len(), 0);
+        assert_eq!(if_block_scope.variables.len(), 0);
+        assert_eq!(if_block_scope.sub_scopes.len(), 0);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[1]
-                .borrow()
-                .types
-                .len(),
-            0
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[1]
-                .borrow()
-                .variables
-                .len(),
-            0
-        );
+        let if_else_scope = if_scope.sub_scopes[1].borrow();
+        assert_eq!(if_else_scope.types.len(), 0);
+        assert_eq!(if_else_scope.variables.len(), 0);
+        assert_eq!(if_else_scope.sub_scopes.len(), 2);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[1]
-                .borrow()
-                .sub_scopes
-                .len(),
-            0
-        );
+        let if_if_block_scope = if_else_scope.sub_scopes[0].borrow();
+        assert_eq!(if_if_block_scope.types.len(), 0);
+        assert_eq!(if_if_block_scope.variables.len(), 0);
+        assert_eq!(if_if_block_scope.sub_scopes.len(), 0);
 
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[2]
-                .borrow()
-                .types
-                .len(),
-            0
-        );
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[2]
-                .borrow()
-                .variables
-                .len(),
-            0
-        );
-
-        assert_eq!(
-            scope.sub_scopes[0].borrow().sub_scopes[0]
-                .borrow()
-                .sub_scopes[2]
-                .borrow()
-                .sub_scopes
-                .len(),
-            0
-        );
+        let if_if_else_scope = if_else_scope.sub_scopes[1].borrow();
+        assert_eq!(if_if_else_scope.types.len(), 0);
+        assert_eq!(if_if_else_scope.variables.len(), 0);
+        assert_eq!(if_if_else_scope.sub_scopes.len(), 0);
     }
 
     #[test]

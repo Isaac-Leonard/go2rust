@@ -19,6 +19,7 @@ pub struct Scope {
     pub sub_scopes: Vec<Rc<RefCell<Scope>>>,
     // This is mainly for debugging and catching program errors.
     kind: ScopeKind,
+    // We don't need to modify this string but will need access to it in many places so this lets us clone the string without allocating and copying each time.
 }
 
 impl Scope {
@@ -116,18 +117,15 @@ impl Scope {
         self.types.extend(types);
     }
 
-    // TODO Make this not take a new scope and just return one
-    pub fn add_sub_scope(&mut self, sub_scope: Scope) -> RefMut<'_, Scope> {
-        let sub_scope = Rc::new(RefCell::new(sub_scope));
+    pub fn new_sub_scope(&mut self, kind: ScopeKind) -> RefMut<'_, Self> {
+        let scope = Self {
+            types: HashMap::new(),
+            variables: HashMap::new(),
+            sub_scopes: vec![],
+            kind,
+        };
+        let sub_scope = Rc::new(RefCell::new(scope));
         self.sub_scopes.push_mut(sub_scope.clone()).borrow_mut()
-    }
-
-    pub fn add_sub_scopes(&mut self, sub_scopes: Vec<Scope>) {
-        self.sub_scopes.extend(
-            sub_scopes
-                .into_iter()
-                .map(|scope| Rc::new(RefCell::new(scope))),
-        );
     }
 
     // Clones the variable out rather then returning a reference

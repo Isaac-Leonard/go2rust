@@ -532,12 +532,9 @@ fn infer_types_in_type_constraint(constraint: &crate::ast::TypeElem, context: &m
 }
 
 fn infer_types_in_if_statement(if_stmt: &IfStmt, context: &mut Context) {
-    let mut context = if let Some(init) = if_stmt.init.as_deref() {
-        let mut context = context.next_scope().unwrap();
+    let mut context = context.next_scope().unwrap();
+    if let Some(init) = if_stmt.init.as_deref() {
         infer_types_in_stmt(init, &mut context);
-        context
-    } else {
-        context.clone()
     };
     infer_types_in_block_statement(&if_stmt.body, &mut context.next_scope().unwrap());
     if let Some(else_) = if_stmt.else_.as_deref() {
@@ -679,8 +676,10 @@ pub mod test {
         let mut context = infer_types_for("package main\nfunc fun(){if true{test:=true}}");
         let mut file_context = context.next_scope().unwrap();
         let mut function_context = file_context.next_scope().unwrap();
-        let if_context = function_context.next_scope().unwrap();
-        let typ = if_context.get_local_variable("test").unwrap();
+        let mut if_context = function_context.next_scope().unwrap();
+        assert!(if_context.get_variable_or("test").is_none());
+        let if_block_context = if_context.next_scope().unwrap();
+        let typ = if_block_context.get_local_variable("test").unwrap();
         assert_matches!(typ, GoType::Basic(BasicType::Bool))
     }
 
@@ -790,8 +789,10 @@ pub mod test {
         let mut file_context = context.next_scope().unwrap();
         let mut function_context = file_context.next_scope().unwrap();
         let mut for_context = function_context.next_scope().unwrap();
-        let if_context = for_context.next_scope().unwrap();
-        let if_var_type = if_context.get_local_variable("if_var").unwrap();
+        let mut if_context = for_context.next_scope().unwrap();
+        assert!(if_context.get_local_variable("if_var").is_none());
+        let if_block_context = if_context.next_scope().unwrap();
+        let if_var_type = if_block_context.get_local_variable("if_var").unwrap();
         assert_matches!(if_var_type, GoType::Basic(BasicType::Bool));
     }
 
@@ -805,8 +806,10 @@ pub mod test {
         let mut function_context = file_context.next_scope().unwrap();
         let mut _func_arg_context = function_context.next_scope().unwrap();
         let mut for_context = function_context.next_scope().unwrap();
-        let if_context = for_context.next_scope().unwrap();
-        let if_var_type = if_context.get_local_variable("if_var").unwrap();
+        let mut if_context = for_context.next_scope().unwrap();
+        assert!(if_context.get_variable_or("if_var").is_none());
+        let if_block_context = if_context.next_scope().unwrap();
+        let if_var_type = if_block_context.get_local_variable("if_var").unwrap();
         assert_matches!(if_var_type, GoType::Basic(BasicType::Bool));
     }
 

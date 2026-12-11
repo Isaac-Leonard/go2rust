@@ -295,13 +295,13 @@ impl From<gosyn::ast::ParenType> for ParenType {
 
 #[derive(Debug, Clone)]
 pub struct UnderLyingType {
-    pub typ: Box<Type>,
+    pub typ: Type,
 }
 
 impl From<gosyn::ast::UnderLyingType> for UnderLyingType {
     fn from(value: gosyn::ast::UnderLyingType) -> Self {
         Self {
-            typ: value.typ.into(),
+            typ: (*value.typ).into(),
         }
     }
 }

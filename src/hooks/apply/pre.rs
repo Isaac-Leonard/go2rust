@@ -90,7 +90,7 @@ fn apply_for_type_term(term: &mut TypeTerm, context: &mut Context, hooks: &Hooks
     match term {
         TypeTerm::Type(typ) => apply_for_type(typ, context, hooks),
         TypeTerm::UnderLyingType(under_lying_type) => {
-            apply_for_type(under_lying_type.typ.as_mut(), context, hooks)
+            apply_for_type(&mut under_lying_type.typ, context, hooks)
         }
     }
 }

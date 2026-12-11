@@ -194,11 +194,7 @@ pub fn convert_block_stmt(block: &BlockStmt, context: &mut Context) -> String {
 }
 
 fn convert_if_stmt(if_stmt: &IfStmt, context: &mut Context) -> String {
-    let mut init_context = &mut if if_stmt.init.is_some() {
-        context.next_scope().unwrap()
-    } else {
-        context.clone()
-    };
+    let mut init_context = &mut context.next_scope().unwrap();
     let cond = convert_expr(&if_stmt.cond, init_context);
     let body = convert_block_stmt(&if_stmt.body, &mut init_context.next_scope().unwrap());
     let else_ = if let Some(else_) = &if_stmt.else_ {
