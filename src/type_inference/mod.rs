@@ -1,7 +1,6 @@
 pub mod context;
 pub mod go_types;
 pub mod inference;
-mod rust_keywords;
 pub mod scope;
 pub mod scope_resolution;
 pub mod type_assignment;

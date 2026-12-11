@@ -3,23 +3,21 @@ use gosyn::token::LitKind;
 use crate::{
     ast::{
         ArrayType, BasicLit, Call, CompositeLit, Element, Expression, Field, FuncLit, Ident, Index,
-        KeyedElement, LiteralValue, MapType, NameType, Selector, Slice, SliceType, StructType,
-        Type,
+        KeyedElement, LiteralValue, MapType, Selector, Slice, SliceType, Type,
     },
     transform::{
         statements::convert_block_stmt,
         types::{WithExtraTypeDecls, convert_unnamed_type},
     },
     type_inference::{
-        Context, GoType, resolve_struct_fields_for_go_type, resolve_struct_fields_for_type,
-        resolve_type_instantiation,
+        Context, GoType, resolve_struct_fields_for_go_type, resolve_type_instantiation,
     },
 };
 
 use super::{transform_ident, types::convert_name};
 
 fn convert_function_literal(func: &FuncLit, context: &mut Context) -> String {
-    let mut context = &mut context.next_scope().unwrap();
+    let context = &mut context.next_scope().unwrap();
     let mut extras = vec![];
     let mut params = vec![];
     for param in &func.typ.params {
@@ -115,7 +113,7 @@ fn convert_struct_literal(name: &str, values: &LiteralValue, context: &mut Conte
                     },
                     context,
                 ),
-                Field::Embedded(embedded_field) => convert_lit_value(lit_value, context),
+                Field::Embedded(_embedded_field) => convert_lit_value(lit_value, context),
             },
         };
         if key.is_none() {

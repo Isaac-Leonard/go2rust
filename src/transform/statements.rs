@@ -194,7 +194,7 @@ pub fn convert_block_stmt(block: &BlockStmt, context: &mut Context) -> String {
 }
 
 fn convert_if_stmt(if_stmt: &IfStmt, context: &mut Context) -> String {
-    let mut init_context = &mut context.next_scope().unwrap();
+    let init_context = &mut context.next_scope().unwrap();
     let cond = convert_expr(&if_stmt.cond, init_context);
     let body = convert_block_stmt(&if_stmt.body, &mut init_context.next_scope().unwrap());
     let else_ = if let Some(else_) = &if_stmt.else_ {
@@ -288,7 +288,7 @@ fn convert_branch_stmt(branch: &BranchStmt) -> String {
 }
 
 fn convert_expr_switch_stmt(switch: &ExprSwitchStmt, context: &mut Context) -> String {
-    let mut context = &mut context.next_scope().unwrap();
+    let context = &mut context.next_scope().unwrap();
     let convert_to_if = switch.tag.is_none()
         || !switch.block.body.iter().all(|case| {
             case.list
@@ -365,7 +365,7 @@ fn convert_expr_switch_stmt(switch: &ExprSwitchStmt, context: &mut Context) -> S
 }
 
 fn convert_type_switch_stmt(switch: &TypeSwitchStmt, context: &mut Context) -> String {
-    let mut context = &mut context.next_scope().unwrap();
+    let context = &mut context.next_scope().unwrap();
     let init = switch.init.as_ref().map(|init| convert_stmt(init, context));
     let tag = convert_expr(&switch.tag, context);
     let mut cases = vec![];

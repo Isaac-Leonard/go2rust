@@ -364,7 +364,7 @@ impl Type {
         Type::Pointer(PointerType { typ: Box::new(typ) })
     }
 
-    pub fn Paren(typ: Type) -> Self {
+    pub fn paren(typ: Type) -> Self {
         Type::Paren(ParenType { typ: Box::new(typ) })
     }
 

@@ -211,12 +211,8 @@ pub fn convert_variable_decl(
 
 fn convert_function(func: &FuncDecl, context: &mut Context) -> String {
     let mut context = &mut context.next_scope().unwrap();
-    let (signature, initialisation_code) = convert_function_signature(
-        &transform_ident(&func.name),
-        &func.recv,
-        &func.typ,
-        &mut context,
-    );
+    let (signature, initialisation_code) =
+        convert_function_signature(&transform_ident(&func.name), &func.recv, &func.typ, context);
     let recv = &func.recv;
 
     let func = if let Some(body) = &func.body {
@@ -366,7 +362,7 @@ mod tests {
     use super::convert_ast;
     use crate::{
         Context,
-        type_inference::{Scope, find_use_idents, infer_types_for_file},
+        type_inference::{find_use_idents, infer_types_for_file},
     };
 
     /// Transforms the golang string into rust then asserts that it is exactly equal to the given rust string.
@@ -377,7 +373,7 @@ mod tests {
             .inspect_err(|e| eprintln!("{e:?}"))
             .unwrap()
             .into();
-        let mut scope = find_use_idents(&file);
+        let scope = find_use_idents(&file);
         let scope = Rc::new(RefCell::new(scope));
         infer_types_for_file(&file, scope.clone());
         let res = convert_ast(file, &mut Context::new(scope).next_scope().unwrap()).unwrap();
@@ -1345,7 +1341,6 @@ mod tests {
         );
     }
 
-    #[test]
     #[test]
     fn transforms_channel_recv_operation() {
         assert_transformation(

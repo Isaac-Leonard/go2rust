@@ -560,7 +560,7 @@ fn infer_types_for_const_decl(decl: &Decl<ConstSpec>, context: &mut Context) {
     }
 }
 
-pub fn is_iota_generator(decl: &Decl<ConstSpec>, context: &mut Context) -> bool {
+pub fn is_iota_generator(decl: &Decl<ConstSpec>, _context: &mut Context) -> bool {
     if !decl.specs[0].values.len() == 1 {
         return false;
     }
@@ -621,7 +621,7 @@ fn infer_types_for_spec<S: Spec + Debug>(spec: &S, context: &mut Context) {
 }
 
 #[cfg(test)]
-pub mod test {
+mod test {
     use std::{assert_matches, cell::RefCell, rc::Rc};
 
     use gosyn::Parser;

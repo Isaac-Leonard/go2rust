@@ -297,7 +297,6 @@ fn find_idents_in_expression(exp: &Expression, scope: &mut Scope) {
             find_idents_in_expression(&op.x, scope);
             if let Some(right) = &op.y {
                 find_idents_in_expression(right, scope);
-            } else {
             }
         }
         Expression::List(list) => {
