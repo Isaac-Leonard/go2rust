@@ -2,6 +2,7 @@ use std::{
     cell::{RefCell, RefMut},
     collections::HashMap,
     rc::Rc,
+    sync::Arc,
 };
 
 use super::{BasicType, GoType};
@@ -20,18 +21,11 @@ pub struct Scope {
     // This is mainly for debugging and catching program errors.
     kind: ScopeKind,
     // We don't need to modify this string but will need access to it in many places so this lets us clone the string without allocating and copying each time.
+    // See discussion and linked video at `https://users.rust-lang.org/t/arc-str-is-better-than-string-was-i-using-the-wrong-string-type/99789`
+    pub package: Arc<str>,
 }
 
 impl Scope {
-    pub fn new(kind: ScopeKind) -> Self {
-        Self {
-            types: Default::default(),
-            variables: Default::default(),
-            sub_scopes: vec![],
-            kind,
-        }
-    }
-
     pub fn new_universe() -> Self {
         Self {
             types: [
@@ -91,6 +85,7 @@ impl Scope {
             .collect(),
             sub_scopes: vec![],
             kind: ScopeKind::Universe,
+            package: Arc::from(""),
         }
     }
 
@@ -123,6 +118,21 @@ impl Scope {
             variables: HashMap::new(),
             sub_scopes: vec![],
             kind,
+            package: self.package.clone(),
+        };
+        let sub_scope = Rc::new(RefCell::new(scope));
+        self.sub_scopes.push_mut(sub_scope.clone()).borrow_mut()
+    }
+
+    pub fn new_package_scope(&mut self, name: &str) -> RefMut<'_, Self> {
+        let scope = Self {
+            types: HashMap::new(),
+            variables: HashMap::new(),
+            sub_scopes: vec![],
+            // We just do file here because we only process single files currently.
+            // TODO Fix this.
+            kind: ScopeKind::File,
+            package: Arc::from(name),
         };
         let sub_scope = Rc::new(RefCell::new(scope));
         self.sub_scopes.push_mut(sub_scope.clone()).borrow_mut()

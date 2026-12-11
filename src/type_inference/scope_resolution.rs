@@ -13,7 +13,7 @@ use super::{GoType, Scope, ScopeKind};
 pub fn find_use_idents(ast: &File) -> Scope {
     // TODO Have this be an over arching scope for all files and have proper package scopes.
     let mut top_scope = Scope::new_universe();
-    let mut scope = top_scope.new_sub_scope(ScopeKind::File);
+    let mut scope = top_scope.new_package_scope(ast.pkg_name.as_str());
     for decl in &ast.decl {
         match decl {
             Declaration::Type(decl) => add_type_decl_to_scope(decl, &mut scope),
