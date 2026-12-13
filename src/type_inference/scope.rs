@@ -19,7 +19,7 @@ pub struct Scope {
     // We had it as just a normal field but eventually this didn't work with the Context struct.
     pub sub_scopes: Vec<Rc<RefCell<Scope>>>,
     // This is mainly for debugging and catching program errors.
-    kind: ScopeKind,
+    pub kind: ScopeKind,
     // We don't need to modify this string but will need access to it in many places so this lets us clone the string without allocating and copying each time.
     // See discussion and linked video at `https://users.rust-lang.org/t/arc-str-is-better-than-string-was-i-using-the-wrong-string-type/99789`
     pub package: Arc<str>,
