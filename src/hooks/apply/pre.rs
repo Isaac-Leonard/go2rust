@@ -1,7 +1,9 @@
+use std::{collections::HashMap, path::PathBuf};
+
 use crate::{
     ast::{
         BlockStmt, Call, ConstSpec, Decl, DeclStmt, Declaration, Element, Expression, Field, File,
-        FuncType, InterfaceElem, KeyedElement, LiteralValue, Statement, SwitchStmt, Type,
+        FuncType, InterfaceElem, KeyedElement, LiteralValue, Package, Statement, SwitchStmt, Type,
         TypeParamDecl, TypeSpec, TypeTerm, VarSpec,
     },
     type_inference::Context,
@@ -14,7 +16,19 @@ pub struct Hooks {
     pub expressions: Vec<&'static dyn Fn(&mut Expression, &mut Context)>,
 }
 
-pub fn apply(ast: &mut File, context: &mut Context, hooks: &Hooks) {
+pub fn apply(program: &mut HashMap<String, Package>, context: &mut Context, hooks: &Hooks) {
+    for (_path, package) in program {
+        apply_to_package(package, &mut context.next_scope().unwrap(), hooks)
+    }
+}
+
+fn apply_to_package(package: &mut Package, context: &mut Context, hooks: &Hooks) {
+    for file in &mut package.files {
+        apply_to_file(file, &mut context.next_scope().unwrap(), hooks);
+    }
+}
+
+pub fn apply_to_file(ast: &mut File, context: &mut Context, hooks: &Hooks) {
     for decl in &mut ast.decl {
         match decl {
             Declaration::Type(type_decl) => apply_for_type_decl(type_decl, context, hooks),

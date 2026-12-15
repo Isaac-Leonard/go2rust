@@ -1,5 +1,5 @@
 use core::fmt::Debug;
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, path::PathBuf, rc::Rc};
 
 use gosyn::token::Operator;
 
@@ -7,29 +7,42 @@ use crate::{
     ast::{
         ArrayType, BlockStmt, ConstSpec, Decl, DeclStmt, Declaration, Element, ExprSwitchStmt,
         Expression, Field, File, FuncDecl, FuncLit, FuncType, IfStmt, InstantiatedType,
-        InterfaceElem, KeyedElement, NameType, ParenType, PointerType, RangeStmt, SelectStmt,
-        SliceType, Spec, Statement, SwitchStmt, Type, TypeSpec, TypeSwitchStmt, TypeTerm,
+        InterfaceElem, KeyedElement, NameType, Package, ParenType, PointerType, RangeStmt,
+        SelectStmt, SliceType, Spec, Statement, SwitchStmt, Type, TypeSpec, TypeSwitchStmt,
+        TypeTerm,
     },
-    type_inference::{Context, GoType, Scope},
+    type_inference::{Context, GoType, ScopeKind},
 };
 
 use super::{BasicType, infer_type_for_call, infer_type_for_expression};
 
-pub fn infer_types_for_file(ast: &File, scope: Rc<RefCell<Scope>>) {
-    let mut context = Context::new(scope);
-    let mut context = context.next_scope().unwrap();
+pub fn infer_types(program: &HashMap<String, Package>, context: &mut Context) {
+    for (_path, package) in program {
+        infer_types_in_package(package, &mut context.next_scope().unwrap());
+    }
+}
+
+fn infer_types_in_package(package: &Package, context: &mut Context) {
+    for file in &package.files {
+        infer_types_for_file(file, &mut context.next_scope().unwrap());
+    }
+}
+
+pub fn infer_types_for_file(ast: &File, context: &mut Context) {
     for decl in &ast.decl {
         match decl {
-            Declaration::Function(func_decl) => infer_types_for_func_decl(func_decl, &mut context),
-            Declaration::Type(decl) => infer_types_in_type_decl(decl, &mut context),
-            Declaration::Const(decl) => infer_types_for_const_decl(decl, &mut context),
-            Declaration::Variable(decl) => infer_types_for_decl(decl, &mut context),
+            Declaration::Function(func_decl) => infer_types_for_func_decl(func_decl, context),
+            Declaration::Type(decl) => infer_types_in_type_decl(decl, context),
+            Declaration::Const(decl) => infer_types_for_const_decl(decl, context),
+            Declaration::Variable(decl) => infer_types_for_decl(decl, context),
         }
     }
 }
 
 fn infer_types_for_func_decl(func_decl: &FuncDecl, context: &mut Context) {
     let mut context = context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::FunctionDecl);
+    eprintln!("Infering types for {}", func_decl.name.as_str());
     infer_types_in_function_type(&func_decl.typ, &mut context);
     if let Some(body) = &func_decl.body {
         infer_types_in_block_statement(body, &mut context);
@@ -85,7 +98,9 @@ fn infer_types_in_stmt(stmt: &Statement, context: &mut Context) {
 fn infer_types_in_type_decl(decl: &Decl<TypeSpec>, context: &mut Context) {
     for spec in &decl.specs {
         let mut context = if !spec.params.is_empty() {
-            context.next_scope().unwrap()
+            let context = context.next_scope().unwrap();
+            assert_eq!(context.scope.borrow().kind, ScopeKind::Type);
+            context
         } else {
             context.clone()
         };
@@ -106,6 +121,7 @@ fn infer_types_in_switch_statement(switch_stmt: &SwitchStmt, context: &mut Conte
 
 fn infer_types_in_expr_switch_statement(switch_stmt: &ExprSwitchStmt, context: &mut Context) {
     let mut context = &mut context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::ExprSwitch);
     if let Some(init) = switch_stmt.init.as_deref() {
         infer_types_in_stmt(init, &mut context);
     }
@@ -126,6 +142,7 @@ fn infer_types_in_expr_switch_statement(switch_stmt: &ExprSwitchStmt, context: &
 
 fn infer_types_in_type_switch_statement(switch_stmt: &TypeSwitchStmt, context: &mut Context) {
     let mut context = context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::TypeSwitch);
     if let Some(init) = switch_stmt.init.as_deref() {
         infer_types_in_stmt(init, &mut context);
     }
@@ -146,7 +163,10 @@ fn infer_types_in_type_switch_statement(switch_stmt: &TypeSwitchStmt, context: &
 
 fn infer_types_in_range_statement(range_stmt: &RangeStmt, context: &mut Context) {
     infer_types_in_expression(&range_stmt.expr, context);
-    let mut context = context.next_scope().unwrap();
+    let Some(mut context) = context.next_scope() else {
+        panic!("{:?}", context.scope)
+    };
+    assert_eq!(context.scope.borrow().kind, ScopeKind::Range);
     if range_stmt.op == Some(Operator::Define) {
         let (range_type, range_context) = infer_type_for_expression(&range_stmt.expr, &context);
         let (range_type, _) = resolve_to_base_type(range_type, range_context);
@@ -355,6 +375,7 @@ fn infer_types_in_select_statement(select_stmt: &SelectStmt, context: &mut Conte
 
 fn infer_types_for_for_statement(for_stmt: &crate::ast::ForStmt, context: &mut Context) {
     let mut context = context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::For);
     if let Some(init) = for_stmt.init.as_deref() {
         infer_types_in_stmt(init, &mut context);
     }
@@ -451,6 +472,13 @@ fn infer_types_in_element(val: &Element, context: &mut Context) {
 fn infer_types_in_func_lit(func_lit: &FuncLit, context: &mut Context) {
     // I don't think we can have type parameters here and all argument and result types are named so we should just be good to infer the types in the function body like a normal statement.
     let mut context = context.next_scope().unwrap();
+    if context.scope.borrow().kind != ScopeKind::FunctionLit {
+        panic!(
+            "scope: {:?}\nfunction: {:?}",
+            context.scope.borrow(),
+            func_lit
+        );
+    };
     infer_types_in_block_statement(&func_lit.body, &mut context)
 }
 
@@ -533,6 +561,7 @@ fn infer_types_in_type_constraint(constraint: &crate::ast::TypeElem, context: &m
 
 fn infer_types_in_if_statement(if_stmt: &IfStmt, context: &mut Context) {
     let mut context = context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::If);
     if let Some(init) = if_stmt.init.as_deref() {
         infer_types_in_stmt(init, &mut context);
     };
@@ -578,13 +607,23 @@ fn infer_types_for_decl<S: Spec + Debug>(decl: &Decl<S>, context: &mut Context) 
 }
 
 fn infer_types_for_spec<S: Spec + Debug>(spec: &S, context: &mut Context) {
+    //    eprintln!("variables: {:?}", context.scope.borrow().package);
+    //    eprintln!("variables: {:?}", context.scope.borrow().variables);
+    //    eprintln!("got variables: {:?}", spec.names());
+    if let Some(typ) = spec.typ() {
+        infer_types_in_type(typ, context);
+    }
     for value in spec.values() {
         infer_types_in_expression(value, context);
     }
 
     if spec.names().len() == spec.values().len() {
         for (name, value) in spec.names().iter().zip(spec.values()) {
-            if context.get_local_variable(&name.name).unwrap().is_unknown() {
+            if context
+                .get_local_variable(&name.name)
+                .unwrap_or_default()
+                .is_unknown()
+            {
                 context
                     .set_local_variable(name.as_str(), infer_type_for_expression(value, context).0);
             };
@@ -628,7 +667,7 @@ mod test {
 
     use crate::{
         ast::{NameType, Type},
-        type_inference::{BasicType, Context, GoType, find_use_idents},
+        type_inference::{BasicType, Context, GoType, Scope, find_idents_in_file},
     };
 
     use crate::type_inference::infer_types_for_file;
@@ -640,8 +679,12 @@ mod test {
             .inspect_err(|e| eprintln!("{e:?}"))
             .unwrap()
             .into();
-        let scope = Rc::new(RefCell::new(find_use_idents(&file)));
-        infer_types_for_file(&file, scope.clone());
+        let scope = Rc::new(RefCell::new(Scope::new_universe()));
+        find_idents_in_file(&file, &mut scope.borrow_mut());
+        infer_types_for_file(
+            &file,
+            &mut Context::new(scope.clone()).next_scope().unwrap(),
+        );
         Context::new(scope)
     }
 

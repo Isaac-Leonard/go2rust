@@ -8,9 +8,9 @@ use super::{GoType, Scope};
 // TODO This needs to be fully refactored.
 // There should be a way to make this work purely with references and not need to rely on interior mutability but I so far haven't figured it out after much trying.
 // We derive clone here so we can pass a copy of this context to type resolution functions.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Context {
-    scope: Rc<RefCell<Scope>>,
+    pub scope: Rc<RefCell<Scope>>,
     // This is kinda silly but because we're cloning this struct everywhere this is needed for now
     pos: Rc<RefCell<usize>>,
     parents: Vec<Rc<RefCell<Scope>>>,

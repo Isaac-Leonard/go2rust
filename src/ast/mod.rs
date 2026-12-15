@@ -125,6 +125,7 @@ impl From<gosyn::ast::File> for File {
 
 #[derive(Debug, Clone)]
 pub struct Package {
+    pub name: Ident,
     pub path: PathBuf,
     pub files: Vec<File>,
 }

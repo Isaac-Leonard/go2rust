@@ -230,7 +230,9 @@ mod test {
 
     use crate::{
         ast::{ArrayType, BasicLit, Expression, NameType, SliceType, Type},
-        type_inference::{BasicType, Context, GoType, find_use_idents, infer_types_for_file},
+        type_inference::{
+            BasicType, Context, GoType, Scope, find_idents_in_file, infer_types_for_file,
+        },
     };
 
     fn infer_types_for(src: &'static str) -> Context {
@@ -240,8 +242,12 @@ mod test {
             .inspect_err(|e| eprintln!("{e:?}"))
             .unwrap()
             .into();
-        let scope = Rc::new(RefCell::new(find_use_idents(&file)));
-        infer_types_for_file(&file, scope.clone());
+        let scope = Rc::new(RefCell::new(Scope::new_universe()));
+        find_idents_in_file(&file, &mut scope.borrow_mut());
+        infer_types_for_file(
+            &file,
+            &mut Context::new(scope.clone()).next_scope().unwrap(),
+        );
         Context::new(scope)
     }
 

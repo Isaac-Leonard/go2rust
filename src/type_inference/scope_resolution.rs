@@ -1,24 +1,35 @@
-use std::cell::RefMut;
+use std::{cell::RefMut, collections::HashMap, path::PathBuf};
 
 use gosyn::token::Operator;
 
 use crate::ast::{
     BlockStmt, Call, DeclStmt, Declaration, Element, Expression, Field, File, FuncType, Ident,
-    InterfaceElem, KeyedElement, LiteralValue, NameType, ParameterSpec, Statement, SwitchStmt,
-    Type, TypeElem, TypeTerm, UnderLyingType,
+    InterfaceElem, KeyedElement, LiteralValue, NameType, Package, ParameterSpec, Statement,
+    SwitchStmt, Type, TypeElem, TypeTerm, UnderLyingType,
 };
 
 use super::{GoType, Scope, ScopeKind};
 
-pub fn find_use_idents(ast: &File) -> Scope {
-    // TODO Have this be an over arching scope for all files and have proper package scopes.
-    let mut top_scope = Scope::new_universe();
-    let mut scope = top_scope.new_package_scope(ast.pkg_name.as_str());
+pub fn find_scopes_in_program(program: &HashMap<String, Package>, scope: &mut Scope) {
+    for (_path, package) in program {
+        find_scopes_in_package(package, &mut scope.new_package_scope(package.name.as_str()));
+    }
+}
+
+pub fn find_scopes_in_package(package: &Package, scope: &mut Scope) {
+    for file in &package.files {
+        find_idents_in_file(file, scope)
+    }
+}
+
+pub fn find_idents_in_file(ast: &File, scope: &mut Scope) {
+    let scope = &mut scope.new_sub_scope(ScopeKind::File);
+
     for decl in &ast.decl {
         match decl {
-            Declaration::Type(decl) => add_type_decl_to_scope(decl, &mut scope),
-            Declaration::Const(constants) => add_const_decl_to_scope(constants, &mut scope),
-            Declaration::Variable(variables) => add_variable_decl_to_scope(variables, &mut scope),
+            Declaration::Type(decl) => add_type_decl_to_scope(decl, scope),
+            Declaration::Const(constants) => add_const_decl_to_scope(constants, scope),
+            Declaration::Variable(variables) => add_variable_decl_to_scope(variables, scope),
             Declaration::Function(func_decl) => {
                 scope.add_variable(
                     func_decl.name.name.clone(),
@@ -26,11 +37,8 @@ pub fn find_use_idents(ast: &File) -> Scope {
                     // We treat function declarations as constants for now.
                     true,
                 );
-                let mut sub_scope = get_scope_for_function_type(
-                    &func_decl.typ,
-                    ScopeKind::FunctionDecl,
-                    &mut scope,
-                );
+                let mut sub_scope =
+                    get_scope_for_function_type(&func_decl.typ, ScopeKind::FunctionDecl, scope);
                 if let Some(recv) = &func_decl.recv {
                     // There can only be one reciever but just to be safe we do this properly
                     for param in recv {
@@ -47,10 +55,6 @@ pub fn find_use_idents(ast: &File) -> Scope {
             }
         }
     }
-    // We need to end the borrow before returning the top level program scope.
-    drop(scope);
-
-    top_scope
 }
 
 fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
@@ -342,6 +346,7 @@ fn find_idents_in_expression(exp: &Expression, scope: &mut Scope) {
             }
         }
         Expression::CompositeLit(composite_lit) => {
+            find_scopes_in_type(&composite_lit.typ, scope);
             find_scopes_in_literal_value(&composite_lit.val, scope)
         }
         Expression::Type(typ) => find_scopes_in_type(typ, scope),
@@ -466,7 +471,7 @@ pub mod test {
 
     use crate::{
         ast::{NameType, Type},
-        type_inference::{GoType, Scope, ScopeKind, find_use_idents},
+        type_inference::{GoType, Scope, ScopeKind, find_idents_in_file},
     };
 
     fn get_scope_for(src: &'static str) -> Scope {
@@ -477,7 +482,9 @@ pub mod test {
             .unwrap()
             .into();
 
-        find_use_idents(&file)
+        let mut scope = Scope::new_universe();
+        find_idents_in_file(&file, &mut scope);
+        scope
     }
 
     fn get_and_assert_file_scope(scope: &Scope) -> Ref<'_, Scope> {

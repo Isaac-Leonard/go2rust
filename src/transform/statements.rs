@@ -6,7 +6,7 @@ use crate::{
         ShortVarDecl, Statement, SwitchStmt, TypeSwitchStmt,
     },
     transform::{expressions::convert_call, transform_ident},
-    type_inference::{BasicType, Context, GoType, infer_type_for_expression},
+    type_inference::{BasicType, Context, GoType, ScopeKind, infer_type_for_expression},
 };
 
 use super::{
@@ -159,6 +159,7 @@ fn transform_select_statement(select: &crate::ast::SelectStmt, context: &mut Con
         .body
         .iter()
         .map(|clause| {
+            let context = &mut context.next_scope().unwrap();
             let comm = if let Some(comm) = clause.comm.as_deref() {
                 match comm {
                     // transform declarations to patterns
@@ -194,11 +195,13 @@ pub fn convert_block_stmt(block: &BlockStmt, context: &mut Context) -> String {
 }
 
 fn convert_if_stmt(if_stmt: &IfStmt, context: &mut Context) -> String {
-    let init_context = &mut context.next_scope().unwrap();
-    let cond = convert_expr(&if_stmt.cond, init_context);
-    let body = convert_block_stmt(&if_stmt.body, &mut init_context.next_scope().unwrap());
+    eprintln!("Scope kind entering if {:?}", context.scope.borrow().kind);
+    let context = &mut context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::If);
+    let cond = convert_expr(&if_stmt.cond, context);
+    let body = convert_block_stmt(&if_stmt.body, &mut context.next_scope().unwrap());
     let else_ = if let Some(else_) = &if_stmt.else_ {
-        let else_ = convert_stmt(else_, init_context);
+        let else_ = convert_stmt(else_, context);
         // The else statement is either an if statement or a block statement so the formatting will work the same in rust as it will for go with braces and we don't need to do anything special.
         format!(" else {else_}")
     } else {
@@ -206,7 +209,7 @@ fn convert_if_stmt(if_stmt: &IfStmt, context: &mut Context) -> String {
     };
 
     if let Some(init) = &if_stmt.init {
-        let init = convert_stmt(init, init_context);
+        let init = convert_stmt(init, context);
 
         // We must put the init statement and following if block in it's own scope as variables declared in go init statements are local to the scope of the if statement they are declared for, hence the extra surrounding braces.
         format!("{{\n{init}\nif {cond} {body}{else_}\n}}")
@@ -217,6 +220,7 @@ fn convert_if_stmt(if_stmt: &IfStmt, context: &mut Context) -> String {
 
 fn convert_for_stmt(for_stmt: &ForStmt, context: &mut Context) -> String {
     let context = &mut context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::For);
     let (loop_keyword, condition) = if let Some(cond) = &for_stmt.cond {
         ("while", convert_stmt(cond, context))
     } else {
@@ -251,6 +255,7 @@ fn convert_range_stmt(range_stmt: &RangeStmt, context: &mut Context) -> String {
         _ => expr,
     };
     let context = &mut context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::Range);
     let key = range_stmt
         .key
         .as_ref()
@@ -289,6 +294,7 @@ fn convert_branch_stmt(branch: &BranchStmt) -> String {
 
 fn convert_expr_switch_stmt(switch: &ExprSwitchStmt, context: &mut Context) -> String {
     let context = &mut context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::ExprSwitch);
     let convert_to_if = switch.tag.is_none()
         || !switch.block.body.iter().all(|case| {
             case.list
@@ -366,6 +372,7 @@ fn convert_expr_switch_stmt(switch: &ExprSwitchStmt, context: &mut Context) -> S
 
 fn convert_type_switch_stmt(switch: &TypeSwitchStmt, context: &mut Context) -> String {
     let context = &mut context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::TypeSwitch);
     let init = switch.init.as_ref().map(|init| convert_stmt(init, context));
     let tag = convert_expr(&switch.tag, context);
     let mut cases = vec![];

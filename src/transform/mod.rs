@@ -2,6 +2,8 @@ pub mod expressions;
 pub mod statements;
 pub mod types;
 
+use std::{collections::HashMap, path::PathBuf};
+
 use expressions::convert_expr;
 use statements::convert_block_stmt;
 use types::{
@@ -12,12 +14,67 @@ use types::{
 use crate::{
     ast::{
         Call, ConstSpec, Decl, Declaration, Expression, File, FuncDecl, FuncType, Ident, Import,
-        ParameterSpec, Type, TypeSpec, VarSpec,
+        Package, ParameterSpec, Type, TypeSpec, VarSpec,
     },
-    type_inference::{Context, GoType, is_iota_generator},
+    type_inference::{Context, GoType, ScopeKind, is_iota_generator},
 };
 
-pub fn convert_ast(file: File, context: &mut Context) -> Result<String, String> {
+pub fn convert_project(
+    program: HashMap<String, Package>,
+    context: &mut Context,
+    input_path: PathBuf,
+    output_path: PathBuf,
+) -> Result<(), String> {
+    assert_eq!(context.scope.borrow().kind, ScopeKind::Universe);
+
+    for (path, package) in program {
+        let package_path = PathBuf::try_from(path).unwrap().canonicalize().unwrap();
+        let output_path = output_path.canonicalize().unwrap();
+        let input_path = input_path.canonicalize().unwrap();
+        let path = output_path
+            .components()
+            .chain(
+                package_path
+                    .components()
+                    .skip(input_path.components().count()),
+            )
+            .collect();
+        convert_package(package, &mut context.next_scope().unwrap(), &path);
+    }
+    Ok(())
+}
+
+pub fn convert_package(
+    package: Package,
+    context: &mut Context,
+    path: &PathBuf,
+) -> Result<(), String> {
+    assert_eq!(context.scope.borrow().kind, ScopeKind::File);
+    for file in package.files {
+        let mut go_path = file.path.clone();
+        go_path.set_extension("rs");
+        let name = go_path.file_name().unwrap();
+        let path = path.join(name);
+        convert_file(file, &mut context.next_scope().unwrap(), |content| {
+            std::fs::write(path, content).map_err(|e| e.to_string())
+        })?;
+    }
+    Ok(())
+}
+
+pub fn convert_file(
+    file: File,
+    context: &mut Context,
+    write: impl FnOnce(String) -> Result<(), String>,
+) -> Result<(), String> {
+    eprintln!("Transforming file {}", file.path.to_string_lossy());
+    assert_eq!(context.scope.borrow().kind, ScopeKind::File);
+    let content = convert_source(file, context)?;
+    write(content)
+}
+
+pub fn convert_source(file: File, context: &mut Context) -> Result<String, String> {
+    assert_eq!(context.scope.borrow().kind, ScopeKind::File);
     let declarations = file
         .decl
         .iter()
@@ -210,7 +267,9 @@ pub fn convert_variable_decl(
 }
 
 fn convert_function(func: &FuncDecl, context: &mut Context) -> String {
-    let mut context = &mut context.next_scope().unwrap();
+    eprintln!("Transforming function {}", func.name.as_str());
+    let context = &mut context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::FunctionDecl);
     let (signature, initialisation_code) =
         convert_function_signature(&transform_ident(&func.name), &func.recv, &func.typ, context);
     let recv = &func.recv;
@@ -359,10 +418,10 @@ mod tests {
 
     use gosyn::Parser;
 
-    use super::convert_ast;
     use crate::{
         Context,
-        type_inference::{find_use_idents, infer_types_for_file},
+        transform::convert_source,
+        type_inference::{Scope, find_idents_in_file, infer_types_for_file},
     };
 
     /// Transforms the golang string into rust then asserts that it is exactly equal to the given rust string.
@@ -373,10 +432,13 @@ mod tests {
             .inspect_err(|e| eprintln!("{e:?}"))
             .unwrap()
             .into();
-        let scope = find_use_idents(&file);
-        let scope = Rc::new(RefCell::new(scope));
-        infer_types_for_file(&file, scope.clone());
-        let res = convert_ast(file, &mut Context::new(scope).next_scope().unwrap()).unwrap();
+        let scope = Rc::new(RefCell::new(Scope::new_universe()));
+        find_idents_in_file(&file, &mut scope.borrow_mut());
+        infer_types_for_file(
+            &file,
+            &mut Context::new(scope.clone()).next_scope().unwrap(),
+        );
+        let res = convert_source(file, &mut Context::new(scope).next_scope().unwrap()).unwrap();
         assert_eq!(res, rust);
     }
 
