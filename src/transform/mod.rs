@@ -38,7 +38,13 @@ pub fn convert_project(
                     .components()
                     .skip(input_path.components().count()),
             )
-            .collect();
+            .collect::<PathBuf>();
+        println!(
+            "writing package {} to {}",
+            package.name.as_str(),
+            path.to_string_lossy()
+        );
+        std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
         convert_package(package, &mut context.next_scope().unwrap(), &path);
     }
     Ok(())
@@ -55,6 +61,7 @@ pub fn convert_package(
         go_path.set_extension("rs");
         let name = go_path.file_name().unwrap();
         let path = path.join(name);
+        println!("Writing file {}", path.to_string_lossy());
         convert_file(file, &mut context.next_scope().unwrap(), |content| {
             std::fs::write(path, content).map_err(|e| e.to_string())
         })?;

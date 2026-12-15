@@ -290,6 +290,11 @@ fn convert_branch_stmt(branch: &BranchStmt) -> String {
     let control_flow = match &branch.key {
         Keyword::Continue => "continue",
         Keyword::Break => "break",
+        Keyword::Goto => {
+            eprint!("Warning: Cannot convert goto statements, inserting stub macro instead");
+            // Return early here due to macro invocation instead of normal control flow construct.
+            return format!("goto![{label}]");
+        }
         other => panic!("Unexpected keyword {other:?} found in branch statement"),
     };
 
