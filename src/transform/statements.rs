@@ -149,7 +149,11 @@ pub fn convert_stmt(stmt: &Statement, context: &mut Context) -> String {
             let value = convert_expr(&send_stmt.value, context);
             format!("{expr}.send({value})")
         }
-        other => unimplemented!["Cannot yet convert statement {other:?}"],
+        Statement::Label(labeled_stmt) => {
+            let stmt = convert_stmt(&labeled_stmt.stmt, context);
+            let name = labeled_stmt.name.as_str();
+            format!("'{name}: {stmt}")
+        }
     }
 }
 
