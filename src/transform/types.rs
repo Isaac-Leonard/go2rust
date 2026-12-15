@@ -235,8 +235,9 @@ pub fn convert_unnamed_type(
             WithExtraTypeDecls { extras, typ }
         }
         Type::Array(ArrayType { len, typ, .. }) => {
-            let len = convert_expr(len, context, settings);
-            let WithExtraTypeDecls { typ, extras } = convert_unnamed_type(typ, context, settings);
+            let mut extras = vec![];
+            let len = convert_expr(len, context, settings).add_to(&mut extras);
+            let typ = convert_unnamed_type(typ, context, settings).add_to(&mut extras);
             let typ = format!("[{typ}; {len}]");
             WithExtraTypeDecls { extras, typ }
         }

@@ -198,7 +198,7 @@ pub fn convert_const_decl(
             && let [Expression::Ident(name)] = args.as_slice()
             && name.as_str() == "iota"
         {
-            let func = convert_expr(func, context, settings);
+            let func = convert_expr(func, context, settings).add_to(&mut extras);
             let (typ, mut context) = const_decl.specs[0]
                 .typ
                 .clone()
@@ -240,12 +240,12 @@ pub fn convert_const_decl(
         };
         for (name, value) in spec.name.iter().zip(spec.values.iter()) {
             let name = transform_ident(name);
-            let value = convert_expr(value, context, settings);
+            let value = convert_expr(value, context, settings).add_to(&mut extras);
             declarations.push(format!("const {name}{typ} = {value};"))
         }
     }
-
-    declarations.join("\n")
+    extras.extend(declarations);
+    extras.join("\n")
 }
 
 /// Converts variable declarations to rust syntax.
@@ -287,7 +287,7 @@ pub fn convert_variable_decl(
         } else {
             for (name, value) in spec.name.iter().zip(spec.values.iter()) {
                 let name = transform_ident(name);
-                let value = convert_expr(value, context, settings);
+                let value = convert_expr(value, context, settings).add_to(&mut extras);
                 let rust_decl = if global {
                     format!("static mut {name}{typ} = {value};")
                 } else {
@@ -298,7 +298,8 @@ pub fn convert_variable_decl(
         }
     }
 
-    declarations.join("\n")
+    extras.extend(declarations);
+    extras.join("\n")
 }
 
 fn convert_function(func: &FuncDecl, context: &mut Context, settings: &mut Settings) -> String {

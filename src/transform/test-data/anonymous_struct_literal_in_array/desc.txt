@@ -1,0 +1,1 @@
+This test ensures that literal values with anonymous structs in an array get transformed correctly with the inner struct types being infered as the anonymous struct.
