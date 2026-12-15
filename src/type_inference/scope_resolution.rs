@@ -67,7 +67,7 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
                 find_idents_in_statement(init, &mut scope);
             };
             find_idents_in_expression(&if_stmt.cond, &mut scope);
-            let mut if_scope = scope.new_sub_scope(ScopeKind::Block);
+            let mut if_scope = scope.new_sub_scope(ScopeKind::IfBlock);
             find_idents_in_block(&if_stmt.body, &mut if_scope);
             drop(if_scope);
             if let Some(else_stmt) = &if_stmt.else_ {
@@ -159,7 +159,7 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
                 for expr in &clause.list {
                     find_idents_in_expression(expr, &mut scope);
                 }
-                let mut clause_scope = scope.new_sub_scope(ScopeKind::Block);
+                let mut clause_scope = scope.new_sub_scope(ScopeKind::ExprSwitchBlock);
                 for stmt in &clause.body {
                     find_idents_in_statement(stmt, &mut clause_scope)
                 }
@@ -175,7 +175,7 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
                 for typ in &clause.list {
                     find_scopes_in_type(typ, &mut scope);
                 }
-                let mut clause_scope = scope.new_sub_scope(ScopeKind::Block);
+                let mut clause_scope = scope.new_sub_scope(ScopeKind::TypeSwitchBlock);
                 for typ in &clause.list {
                     if let Some(decl) = &switch.decl {
                         clause_scope.add_variable(
@@ -193,7 +193,7 @@ fn find_idents_in_statement(statement: &Statement, scope: &mut Scope) {
         Statement::Select(select_stmt) => {
             // TODO Add top level scope for select statements.
             for clause in &select_stmt.body.body {
-                let mut scope = scope.new_sub_scope(ScopeKind::Block);
+                let mut scope = scope.new_sub_scope(ScopeKind::CommClause);
                 // TODO Look if we need to analyse the comm expression to create sub scopes in the main scope or the clause scope.
                 // This should be good for now and is how I believe it should behave.
                 if let Some(comm) = clause.comm.as_deref() {

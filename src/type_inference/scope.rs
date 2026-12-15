@@ -173,4 +173,8 @@ pub enum ScopeKind {
     Package,
     Universe,
     InterfaceMethod,
+    CommClause,
+    IfBlock,
+    ExprSwitchBlock,
+    TypeSwitchBlock,
 }

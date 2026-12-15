@@ -14,7 +14,7 @@ use types::{
 use crate::{
     ast::{
         Call, ConstSpec, Decl, Declaration, Expression, File, FuncDecl, FuncType, Ident, Import,
-        Package, ParameterSpec, Type, TypeSpec, VarSpec,
+        NameType, Package, ParameterSpec, Type, TypeSpec, VarSpec,
     },
     type_inference::{Context, GoType, ScopeKind, is_iota_generator},
 };
@@ -155,7 +155,11 @@ pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -
         if let [Expression::Ident(name)] = &const_decl.specs[0].values.as_slice()
             && name.as_str() == "iota"
         {
-            let typ = const_decl.specs[0].typ.clone().unwrap();
+            let typ = const_decl.specs[0].typ.clone().unwrap_or_else(|| {
+                Type::Name(NameType::Ident(Ident {
+                    name: "int".to_string(),
+                }))
+            });
             let typ = convert_unnamed_type(&typ, context).add_to(&mut extras);
             let typ = format!(": {typ}");
             return const_decl
@@ -1431,6 +1435,14 @@ mod tests {
         assert_transformation(
             "package test\nfunc test(){\nselect {\ncase res1 := <-chan1:\ndothing()\ncase res2 := <-chan2:\ndo_other_thing()\n}}",
             "fn test(){\nselect!{\nres1 = chan1.recv() => {\ndothing()\n}\nres2 = chan2.recv() => {\ndo_other_thing()\n}\n}\n}",
+        )
+    }
+
+    #[test]
+    fn transforms_nested_if_statements() {
+        assert_transformation(
+            "package test\nfunc test(){\nif true{if true{}\nif true{}}\n}",
+            "fn test(){\nif true {\nif true {\n\n};\nif true {\n\n}\n}\n}",
         )
     }
 }

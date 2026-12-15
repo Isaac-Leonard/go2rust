@@ -164,6 +164,7 @@ fn transform_select_statement(select: &crate::ast::SelectStmt, context: &mut Con
         .iter()
         .map(|clause| {
             let context = &mut context.next_scope().unwrap();
+            assert_eq!(context.scope.borrow().kind, ScopeKind::CommClause);
             let comm = if let Some(comm) = clause.comm.as_deref() {
                 match comm {
                     // transform declarations to patterns
@@ -202,6 +203,13 @@ fn convert_if_stmt(if_stmt: &IfStmt, context: &mut Context) -> String {
     eprintln!("Scope kind entering if {:?}", context.scope.borrow().kind);
     let context = &mut context.next_scope().unwrap();
     assert_eq!(context.scope.borrow().kind, ScopeKind::If);
+    // We must process this now even though we insert it in the output later as the init statement may include sub scopes such as function literals that we must traverse in order.
+    let init = if let Some(init) = &if_stmt.init {
+        let init = convert_stmt(init, context);
+        Some(init)
+    } else {
+        None
+    };
     let cond = convert_expr(&if_stmt.cond, context);
     let body = convert_block_stmt(&if_stmt.body, &mut context.next_scope().unwrap());
     let else_ = if let Some(else_) = &if_stmt.else_ {
@@ -212,9 +220,7 @@ fn convert_if_stmt(if_stmt: &IfStmt, context: &mut Context) -> String {
         String::new()
     };
 
-    if let Some(init) = &if_stmt.init {
-        let init = convert_stmt(init, context);
-
+    if let Some(init) = init {
         // We must put the init statement and following if block in it's own scope as variables declared in go init statements are local to the scope of the if statement they are declared for, hence the extra surrounding braces.
         format!("{{\n{init}\nif {cond} {body}{else_}\n}}")
     } else {
@@ -320,6 +326,7 @@ fn convert_expr_switch_stmt(switch: &ExprSwitchStmt, context: &mut Context) -> S
         let mut cases = vec![];
         for case in &switch.block.body {
             let context = &mut context.next_scope().unwrap();
+            assert_eq!(context.scope.borrow().kind, ScopeKind::ExprSwitchBlock);
             let conditions = case
                 .list
                 .iter()
@@ -348,6 +355,7 @@ fn convert_expr_switch_stmt(switch: &ExprSwitchStmt, context: &mut Context) -> S
         let mut cases = vec![];
         for case in &switch.block.body {
             let context = &mut context.next_scope().unwrap();
+            assert_eq!(context.scope.borrow().kind, ScopeKind::ExprSwitchBlock);
             let conditions = case
                 .list
                 .iter()
@@ -387,6 +395,7 @@ fn convert_type_switch_stmt(switch: &TypeSwitchStmt, context: &mut Context) -> S
     let mut cases = vec![];
     for case in &switch.block.body {
         let context = &mut context.next_scope().unwrap();
+        assert_eq!(context.scope.borrow().kind, ScopeKind::TypeSwitchBlock);
         let conditions = case
             .list
             .iter()

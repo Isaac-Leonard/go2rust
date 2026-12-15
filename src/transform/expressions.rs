@@ -3,14 +3,14 @@ use gosyn::token::LitKind;
 use crate::{
     ast::{
         ArrayType, BasicLit, Call, CompositeLit, Element, Expression, Field, FuncLit, Ident, Index,
-        KeyedElement, LiteralValue, MapType, Selector, Slice, SliceType, Type,
+        KeyedElement, LiteralValue, MapType, NameType, Selector, Slice, SliceType, Type,
     },
     transform::{
         statements::convert_block_stmt,
         types::{WithExtraTypeDecls, convert_unnamed_type},
     },
     type_inference::{
-        Context, GoType, resolve_struct_fields_for_go_type, resolve_type_instantiation,
+        Context, GoType, ScopeKind, resolve_struct_fields_for_go_type, resolve_type_instantiation,
     },
 };
 
@@ -21,6 +21,7 @@ use super::{
 
 fn convert_function_literal(func: &FuncLit, context: &mut Context) -> String {
     let context = &mut context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::FunctionLit);
     let mut extras = vec![];
     let mut params = vec![];
     for param in &func.typ.params {
@@ -181,6 +182,15 @@ fn convert_map_literal(map: &MapType, val: &LiteralValue, context: &mut Context)
 
 fn convert_array_literal(arr: &ArrayType, val: &LiteralValue, context: &mut Context) -> String {
     let el_type = convert_unnamed_type(&arr.typ, context).typ;
+    match &*arr.typ {
+        Type::Struct(_) => {
+            context
+                .scope
+                .borrow_mut()
+                .add_type(el_type.clone(), GoType::Declared(*arr.typ.clone()));
+        }
+        _ => {}
+    }
     let len = convert_expr(&arr.len, context);
     let mut elements = vec![];
     for KeyedElement { key, val } in &val.values {
@@ -192,7 +202,9 @@ fn convert_array_literal(arr: &ArrayType, val: &LiteralValue, context: &mut Cont
             Element::Expr(expr) => convert_expr(expr, context),
             Element::LitValue(lit_value) => convert_composite_literal(
                 &CompositeLit {
-                    typ: *arr.typ.clone(),
+                    typ: Type::Name(NameType::Ident(Ident {
+                        name: el_type.clone(),
+                    })),
                     val: lit_value.clone(),
                 },
                 context,
@@ -396,8 +408,17 @@ fn convert_slice(slice: &Slice, context: &mut Context) -> String {
         [Some(start), None, None] => format!("{start}.."),
         [None, Some(end), None] => format!("..{end}"),
         [Some(start), Some(end), None] => format!("{start}..{end}"),
-        other => {
-            panic!("full slice expressions have no equivilent in rust, got: {other:?}")
+        [start, end, Some(_cap)] => {
+            // TODO make this work with cloning and stuff
+            eprintln!(
+                "Warning: full slice expressions have no direct equivalent in rust, just outputting a normal slice expression"
+            );
+            match [start, end] {
+                [None, None] => "..".to_string(),
+                [Some(start), None] => format!("{start}.."),
+                [None, Some(end)] => format!("..{end}"),
+                [Some(start), Some(end)] => format!("{start}..{end}"),
+            }
         }
     };
 
