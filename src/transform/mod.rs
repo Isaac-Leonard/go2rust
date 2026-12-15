@@ -1453,4 +1453,32 @@ mod tests {
             "fn test(){\nif true {\nif true {\n\n};\nif true {\n\n}\n}\n}",
         )
     }
+
+    #[test]
+    fn run_transformation() {
+        //        panic!("{:?}", std::env::current_dir());
+        let root = "src/transform/test-data";
+        for dir in std::fs::read_dir(root).unwrap() {
+            let dir = dir.unwrap();
+            let mut parser = Parser::from_file(dir.path().join("input.go")).unwrap();
+            let file = parser
+                .parse_file()
+                .inspect_err(|e| eprintln!("{e:?}"))
+                .unwrap()
+                .into();
+            let scope = Rc::new(RefCell::new(Scope::new_universe()));
+            find_idents_in_file(&file, &mut scope.borrow_mut());
+            infer_types_for_file(
+                &file,
+                &mut Context::new(scope.clone()).next_scope().unwrap(),
+            );
+            let got = convert_source(file, &mut Context::new(scope).next_scope().unwrap()).unwrap();
+            let output_path = dir.path().join("output.rs");
+            if let Ok(expected) = std::fs::read_to_string(&output_path) {
+                assert_eq!(got, expected, "{}", dir.file_name().to_string_lossy());
+            } else {
+                std::fs::write(output_path, got).unwrap();
+            }
+        }
+    }
 }
