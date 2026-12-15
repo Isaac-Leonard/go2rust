@@ -1,5 +1,3 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
-
 use crate::{
     ast::{
         ArrayType, Field, FuncType, InstantiatedType, InterfaceElem, InterfaceType, MapType,
@@ -70,11 +68,11 @@ pub fn convert_named_type(
             let mut extras = vec![];
             let typ = convert_name(t_name);
             let arguments = arguments
-                .into_iter()
+                .iter()
                 .map(|typ| convert_unnamed_type(typ, context, settings).add_to(&mut extras))
                 .collect::<Vec<_>>()
                 .join(", ");
-            let typ = if arguments.len() > 0 {
+            let typ = if !arguments.is_empty() {
                 format!("{typ}<{arguments}>")
             } else {
                 typ.clone()
@@ -283,11 +281,7 @@ pub fn convert_func_type(
 
     let mut params = vec![];
     for param in &func_type.params {
-        let WithExtraTypeDecls {
-            typ,
-            extras: param_extras,
-        } = convert_unnamed_type(&param.typ, context, settings);
-        extras.extend(param_extras);
+        let typ = convert_unnamed_type(&param.typ, context, settings).add_to(&mut extras);
 
         // Rust Fn types don't take name parameters so we only use the types here but we still must check each variant
         match param.identifiers.as_slice() {

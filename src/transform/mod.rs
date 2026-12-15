@@ -6,10 +6,7 @@ use std::{collections::HashMap, path::PathBuf};
 
 use expressions::convert_expr;
 use statements::convert_block_stmt;
-use types::{
-    WithExtraTypeDecls, convert_go_type, convert_named_type, convert_type_element,
-    convert_unnamed_type,
-};
+use types::{convert_go_type, convert_named_type, convert_type_element, convert_unnamed_type};
 
 use crate::{
     ast::{
@@ -30,7 +27,7 @@ pub fn convert_project(
     assert_eq!(context.scope.borrow().kind, ScopeKind::Universe);
 
     for (path, package) in program {
-        let package_path = PathBuf::try_from(path).unwrap().canonicalize().unwrap();
+        let package_path = PathBuf::from(path).canonicalize().unwrap();
         let output_path = output_path.canonicalize().unwrap();
         let input_path = input_path.canonicalize().unwrap();
         let path = output_path
@@ -47,7 +44,7 @@ pub fn convert_project(
             path.to_string_lossy()
         );
         std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
-        convert_package(package, &mut context.next_scope().unwrap(), &path, settings);
+        convert_package(package, &mut context.next_scope().unwrap(), &path, settings)?;
     }
     Ok(())
 }
@@ -201,7 +198,7 @@ pub fn convert_const_decl(
             && let [Expression::Ident(name)] = args.as_slice()
             && name.as_str() == "iota"
         {
-            let func = convert_expr(&func, context, settings);
+            let func = convert_expr(func, context, settings);
             let (typ, mut context) = const_decl.specs[0]
                 .typ
                 .clone()
@@ -224,11 +221,7 @@ pub fn convert_const_decl(
 
     for spec in &const_decl.specs {
         let typ = if let Some(typ) = &spec.typ {
-            let WithExtraTypeDecls {
-                typ,
-                extras: const_extras,
-            } = convert_unnamed_type(typ, context, settings);
-            extras.extend(const_extras);
+            let typ = convert_unnamed_type(typ, context, settings).add_to(&mut extras);
             if typ == "String" {
                 format!(": &str")
             } else {
@@ -238,11 +231,7 @@ pub fn convert_const_decl(
             let typ = context
                 .get_local_variable(spec.name[0].as_str())
                 .unwrap_or_default();
-            let WithExtraTypeDecls {
-                typ,
-                extras: const_extras,
-            } = convert_go_type(typ, context, settings);
-            extras.extend(const_extras);
+            let typ = convert_go_type(typ, context, settings).add_to(&mut extras);
             if typ == "String" {
                 format!(": &str")
             } else {
@@ -363,11 +352,7 @@ pub fn convert_function_signature(
     let mut type_params = vec![];
     let mut extras = vec![];
     for arg in &func.typ_params {
-        let WithExtraTypeDecls {
-            typ,
-            extras: arg_extras,
-        } = convert_type_element(&arg.constraint, context, settings);
-        extras.extend(arg_extras);
+        let typ = convert_type_element(&arg.constraint, context, settings).add_to(&mut extras);
         for name in &arg.name {
             let name = transform_ident(name);
             type_params.push(format!("{name}: {typ}"));
@@ -383,11 +368,7 @@ pub fn convert_function_signature(
 
     let mut params = vec![];
     for param in &func.params {
-        let WithExtraTypeDecls {
-            typ,
-            extras: param_extras,
-        } = convert_unnamed_type(&param.typ, context, settings);
-        extras.extend(param_extras);
+        let typ = convert_unnamed_type(&param.typ, context, settings).add_to(&mut extras);
 
         match param.identifiers.as_slice() {
             [] => {
@@ -432,11 +413,7 @@ pub fn convert_function_signature(
     let mut result = vec![];
     let mut initialisation = vec![];
     for res in &func.result {
-        let WithExtraTypeDecls {
-            typ,
-            extras: res_extras,
-        } = convert_unnamed_type(&res.typ, context, settings);
-        extras.extend(res_extras);
+        let typ = convert_unnamed_type(&res.typ, context, settings).add_to(&mut extras);
         // unnamed
         if res.identifiers.is_empty() {
             result.push(typ.clone());

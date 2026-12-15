@@ -30,11 +30,7 @@ fn convert_function_literal(
     let mut extras = vec![];
     let mut params = vec![];
     for param in &func.typ.params {
-        let WithExtraTypeDecls {
-            typ,
-            extras: param_extras,
-        } = convert_unnamed_type(&param.typ, context, settings);
-        extras.extend(param_extras);
+        let typ = convert_unnamed_type(&param.typ, context, settings).add_to(&mut extras);
 
         match param.identifiers.as_slice() {
             [] => {
@@ -73,11 +69,7 @@ fn convert_function_literal(
     let mut result = vec![];
 
     for res in &func.typ.result {
-        let WithExtraTypeDecls {
-            typ,
-            extras: res_extras,
-        } = convert_unnamed_type(&res.typ, context, settings);
-        extras.extend(res_extras);
+        let typ = convert_unnamed_type(&res.typ, context, settings).add_to(&mut extras);
         // unnamed
         if res.identifiers.is_empty() {
             result.push(typ.clone());
