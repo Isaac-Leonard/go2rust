@@ -122,9 +122,29 @@ fn convert_interface(
     let mut extras = vec![];
     let requirements = match type_elements.as_slice() {
         [] => "".to_string(),
-        other => panic!(
-            "Cannot transform interfaces with type elements, in interface {name} got type elements: {other:?}"
-        ),
+        other => {
+            let reqs = other
+                .iter()
+                .map(|ty| {
+                    ty.types
+                        .iter()
+                        .map(|ty| match ty {
+                            TypeTerm::Type(ty) => {
+                                convert_unnamed_type(ty, context).add_to(&mut extras)
+                            }
+                            TypeTerm::UnderLyingType(under_lying_type) => {
+                                let typ = convert_unnamed_type(&under_lying_type.typ, context)
+                                    .add_to(&mut extras);
+                                format!("AsRef<{typ}>")
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" + ")
+                })
+                .collect::<Vec<_>>()
+                .join(" + ");
+            format!(": {reqs}")
+        }
     };
     let methods = interface_type
         .elements
