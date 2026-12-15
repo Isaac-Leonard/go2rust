@@ -203,7 +203,11 @@ pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -
                 extras: const_extras,
             } = convert_unnamed_type(typ, context);
             extras.extend(const_extras);
-            format!(": {typ}")
+            if typ == "String" {
+                format!(": &str")
+            } else {
+                format!(": {typ}")
+            }
         } else {
             let typ = context
                 .get_local_variable(spec.name[0].as_str())
@@ -213,7 +217,11 @@ pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -
                 extras: const_extras,
             } = convert_go_type(typ, context);
             extras.extend(const_extras);
-            format!(": {typ}")
+            if typ == "String" {
+                format!(": &str")
+            } else {
+                format!(": {typ}")
+            }
         };
         for (name, value) in spec.name.iter().zip(spec.values.iter()) {
             let name = transform_ident(name);
