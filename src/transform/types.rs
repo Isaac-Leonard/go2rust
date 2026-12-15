@@ -5,6 +5,7 @@ use crate::{
         ArrayType, Field, FuncType, InstantiatedType, InterfaceElem, InterfaceType, MapType,
         NameType, SliceType, StructType, Type, TypeElem, TypeTerm,
     },
+    global_data::Settings,
     transform::{convert_function_signature, expressions::convert_expr},
     type_inference::{BasicType, Context, GoType},
 };
@@ -51,6 +52,7 @@ pub fn convert_named_type(
     typ: &Type,
     alias: bool,
     context: &mut Context,
+    settings: &mut Settings,
 ) -> Vec<String> {
     match typ {
         Type::Name(t_name) => {
@@ -69,7 +71,7 @@ pub fn convert_named_type(
             let typ = convert_name(t_name);
             let arguments = arguments
                 .into_iter()
-                .map(|typ| convert_unnamed_type(typ, context).add_to(&mut extras))
+                .map(|typ| convert_unnamed_type(typ, context, settings).add_to(&mut extras))
                 .collect::<Vec<_>>()
                 .join(", ");
             let typ = if arguments.len() > 0 {
@@ -81,24 +83,29 @@ pub fn convert_named_type(
             extras.push(typ);
             extras
         }
-        Type::Struct(struct_t) => convert_struct(name, struct_t, context),
+        Type::Struct(struct_t) => convert_struct(name, struct_t, context, settings),
         Type::Pointer(ptr) => {
             // We handle this separately so we can add in lifetime anotations.
-            let WithExtraTypeDecls { typ, mut extras } = convert_unnamed_type(&ptr.typ, context);
+            let WithExtraTypeDecls { typ, mut extras } =
+                convert_unnamed_type(&ptr.typ, context, settings);
             extras.push(format!("type {name}<'a> = &'a {typ};"));
             extras
         }
         Type::Slice(slice) => {
             // We handle this separately so we can add in lifetime anotations, same as above.
-            let WithExtraTypeDecls { typ, mut extras } = convert_unnamed_type(&slice.typ, context);
+            let WithExtraTypeDecls { typ, mut extras } =
+                convert_unnamed_type(&slice.typ, context, settings);
             extras.push(format!("type {name}<'a> = &'a [{typ}];"));
             extras
         }
-        Type::Interface(interface_type) => convert_interface(name, interface_type, context),
+        Type::Interface(interface_type) => {
+            convert_interface(name, interface_type, context, settings)
+        }
         other => {
             // There is nothing special about the remaining types so we can use normal rust type declaration syntax for them and not provide lifetime anotations.
             // TODO Investigate making these not just type aliases.
-            let WithExtraTypeDecls { typ, mut extras } = convert_unnamed_type(other, context);
+            let WithExtraTypeDecls { typ, mut extras } =
+                convert_unnamed_type(other, context, settings);
             extras.push(format!("type {name} = {typ};"));
             extras
         }
@@ -110,6 +117,7 @@ fn convert_interface(
     name: &str,
     interface_type: &InterfaceType,
     context: &mut Context,
+    settings: &mut Settings,
 ) -> Vec<String> {
     let type_elements = interface_type
         .elements
@@ -130,11 +138,12 @@ fn convert_interface(
                         .iter()
                         .map(|ty| match ty {
                             TypeTerm::Type(ty) => {
-                                convert_unnamed_type(ty, context).add_to(&mut extras)
+                                convert_unnamed_type(ty, context, settings).add_to(&mut extras)
                             }
                             TypeTerm::UnderLyingType(under_lying_type) => {
-                                let typ = convert_unnamed_type(&under_lying_type.typ, context)
-                                    .add_to(&mut extras);
+                                let typ =
+                                    convert_unnamed_type(&under_lying_type.typ, context, settings)
+                                        .add_to(&mut extras);
                                 format!("AsRef<{typ}>")
                             }
                         })
@@ -159,6 +168,7 @@ fn convert_interface(
                 &None,
                 &method.typ,
                 &mut context.next_scope().unwrap(),
+                settings,
             )
             .0 + ";"
         })
@@ -169,11 +179,15 @@ fn convert_interface(
     extras
 }
 
-pub fn convert_go_type(typ: GoType, context: &mut Context) -> WithExtraTypeDecls {
+pub fn convert_go_type(
+    typ: GoType,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> WithExtraTypeDecls {
     match typ {
-        GoType::Declared(typ) => convert_unnamed_type(&typ, context),
+        GoType::Declared(typ) => convert_unnamed_type(&typ, context, settings),
         GoType::Pointer(go_type) => {
-            let WithExtraTypeDecls { typ, extras } = convert_go_type(*go_type, context);
+            let WithExtraTypeDecls { typ, extras } = convert_go_type(*go_type, context, settings);
             WithExtraTypeDecls {
                 extras,
                 typ: format!("*{typ}"),
@@ -187,14 +201,18 @@ pub fn convert_go_type(typ: GoType, context: &mut Context) -> WithExtraTypeDecls
             BasicType::Bool => WithExtraTypeDecls::single_str("bool"),
             BasicType::Imag => WithExtraTypeDecls::single_str("imag"),
         },
-        GoType::Function(func_type) => convert_func_type(&func_type, context),
+        GoType::Function(func_type) => convert_func_type(&func_type, context, settings),
         GoType::Unknown | GoType::List(_) | GoType::Type(_) | GoType::TypeParam(_) => {
             WithExtraTypeDecls::single_str("_")
         }
     }
 }
 
-pub fn convert_unnamed_type(typ: &Type, context: &mut Context) -> WithExtraTypeDecls {
+pub fn convert_unnamed_type(
+    typ: &Type,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> WithExtraTypeDecls {
     match typ {
         Type::Name(name) => WithExtraTypeDecls::single(convert_name(name)),
         Type::Instantiated(InstantiatedType { name, arguments }) => {
@@ -202,60 +220,65 @@ pub fn convert_unnamed_type(typ: &Type, context: &mut Context) -> WithExtraTypeD
             let typ = convert_name(name);
             let arguments = arguments
                 .iter()
-                .map(|typ| convert_unnamed_type(typ, context).add_to(&mut extras))
+                .map(|typ| convert_unnamed_type(typ, context, settings).add_to(&mut extras))
                 .collect::<Vec<_>>()
                 .join(", ");
             let typ = format!("{typ}<{arguments}>");
             WithExtraTypeDecls { typ, extras }
         }
         Type::Struct(struct_t) => {
-            let name = generate_type_name(AnonymousType::Struct(struct_t));
-            let extras = convert_struct(&name, struct_t, context);
+            let name = generate_type_name(AnonymousType::Struct(struct_t), settings);
+            let extras = convert_struct(&name, struct_t, context, settings);
             WithExtraTypeDecls { extras, typ: name }
         }
         Type::Slice(SliceType { typ }) => {
-            let WithExtraTypeDecls { typ, extras } = convert_unnamed_type(typ, context);
+            let WithExtraTypeDecls { typ, extras } = convert_unnamed_type(typ, context, settings);
             let typ = format!("&[{typ}]");
             WithExtraTypeDecls { extras, typ }
         }
         Type::Array(ArrayType { len, typ, .. }) => {
-            let len = convert_expr(len, context);
-            let WithExtraTypeDecls { typ, extras } = convert_unnamed_type(typ, context);
+            let len = convert_expr(len, context, settings);
+            let WithExtraTypeDecls { typ, extras } = convert_unnamed_type(typ, context, settings);
             let typ = format!("[{typ}; {len}]");
             WithExtraTypeDecls { extras, typ }
         }
-        Type::Map(map_type) => convert_map_type(map_type, context),
+        Type::Map(map_type) => convert_map_type(map_type, context, settings),
         Type::Pointer(pointer_type) => {
             let WithExtraTypeDecls { typ, extras } =
-                convert_unnamed_type(&pointer_type.typ, context);
+                convert_unnamed_type(&pointer_type.typ, context, settings);
             let typ = format!("&mut {typ}");
             WithExtraTypeDecls { typ, extras }
         }
         Type::Paren(paren_type) => {
-            let WithExtraTypeDecls { typ, extras } = convert_unnamed_type(&paren_type.typ, context);
+            let WithExtraTypeDecls { typ, extras } =
+                convert_unnamed_type(&paren_type.typ, context, settings);
             let typ = format!("({typ})");
             WithExtraTypeDecls { typ, extras }
         }
         Type::Function(func_type) => {
-            convert_func_type(func_type, &mut context.next_scope().unwrap())
+            convert_func_type(func_type, &mut context.next_scope().unwrap(), settings)
         }
         Type::Channel(channel_type) => {
             let WithExtraTypeDecls { typ, extras } =
-                convert_unnamed_type(&channel_type.typ, context);
+                convert_unnamed_type(&channel_type.typ, context, settings);
             // Not strictly proper but good enough I think.
             let typ = format!("chan<{typ}>");
             WithExtraTypeDecls { typ, extras }
         }
         Type::Interface(interface_type) => {
-            let name = generate_type_name(AnonymousType::Interface(interface_type));
-            let extras = convert_interface(&name, interface_type, context);
+            let name = generate_type_name(AnonymousType::Interface(interface_type), settings);
+            let extras = convert_interface(&name, interface_type, context, settings);
             let typ = format!("impl {name}");
             WithExtraTypeDecls { typ, extras }
         }
     }
 }
 
-pub fn convert_func_type(func_type: &FuncType, context: &mut Context) -> WithExtraTypeDecls {
+pub fn convert_func_type(
+    func_type: &FuncType,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> WithExtraTypeDecls {
     let mut extras = vec![];
 
     let mut params = vec![];
@@ -263,7 +286,7 @@ pub fn convert_func_type(func_type: &FuncType, context: &mut Context) -> WithExt
         let WithExtraTypeDecls {
             typ,
             extras: param_extras,
-        } = convert_unnamed_type(&param.typ, context);
+        } = convert_unnamed_type(&param.typ, context, settings);
         extras.extend(param_extras);
 
         // Rust Fn types don't take name parameters so we only use the types here but we still must check each variant
@@ -293,7 +316,7 @@ pub fn convert_func_type(func_type: &FuncType, context: &mut Context) -> WithExt
     let mut result = vec![];
 
     for res in &func_type.result {
-        let typ = convert_unnamed_type(&res.typ, context).add_to(&mut extras);
+        let typ = convert_unnamed_type(&res.typ, context, settings).add_to(&mut extras);
         // unnamed
         if res.identifiers.is_empty() {
             result.push(typ.clone());
@@ -317,11 +340,15 @@ pub fn convert_func_type(func_type: &FuncType, context: &mut Context) -> WithExt
     WithExtraTypeDecls { typ, extras }
 }
 
-fn convert_map_type(map_type: &MapType, context: &mut Context) -> WithExtraTypeDecls {
+fn convert_map_type(
+    map_type: &MapType,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> WithExtraTypeDecls {
     let MapType { key, val, .. } = map_type;
     let mut extras = vec![];
-    let key = convert_unnamed_type(key, context).add_to(&mut extras);
-    let val = convert_unnamed_type(val, context).add_to(&mut extras);
+    let key = convert_unnamed_type(key, context, settings).add_to(&mut extras);
+    let val = convert_unnamed_type(val, context, settings).add_to(&mut extras);
     let typ = format!("HashMap<{key}, {val}>");
     WithExtraTypeDecls { extras, typ }
 }
@@ -347,28 +374,32 @@ pub enum AnonymousType<'a> {
     Interface(&'a InterfaceType),
 }
 
-pub fn generate_type_name(typ: AnonymousType) -> String {
-    let count = next_anon_count();
+pub fn generate_type_name(typ: AnonymousType, settings: &mut Settings) -> String {
+    let count = next_anon_count(settings);
     match typ {
         AnonymousType::Struct(_) => format!("AnonymousStruct{count}"),
         AnonymousType::Interface(_) => format!("AnonymousInterface{count}"),
     }
 }
 
-static ANON_TYPE_COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-fn next_anon_count() -> usize {
-    ANON_TYPE_COUNTER.fetch_add(1, Ordering::SeqCst) + 1
+fn next_anon_count(settings: &mut Settings) -> usize {
+    settings.anonymous_name_counter += 1;
+    settings.anonymous_name_counter
 }
 
-pub fn convert_struct(name: &str, typ: &StructType, context: &mut Context) -> Vec<String> {
+pub fn convert_struct(
+    name: &str,
+    typ: &StructType,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> Vec<String> {
     let mut decls = vec![];
     let header = format!("struct {name}");
     let mut fields = vec![];
     for field in &typ.fields {
         match &field.field {
             Field::Named(field) => {
-                let typ = convert_unnamed_type(&field.typ, context).add_to(&mut decls);
+                let typ = convert_unnamed_type(&field.typ, context, settings).add_to(&mut decls);
                 for name in &field.name {
                     let name = transform_ident(name);
                     fields.push(format!("{name}: {typ},",));
@@ -378,7 +409,7 @@ pub fn convert_struct(name: &str, typ: &StructType, context: &mut Context) -> Ve
                 let mut arguments = vec![];
 
                 for arg in &field.type_args {
-                    let typ = convert_unnamed_type(arg, context).add_to(&mut decls);
+                    let typ = convert_unnamed_type(arg, context, settings).add_to(&mut decls);
                     arguments.push(typ);
                 }
                 let arguments = if !arguments.is_empty() {
@@ -404,10 +435,14 @@ pub fn convert_struct(name: &str, typ: &StructType, context: &mut Context) -> Ve
     decls
 }
 
-pub fn convert_type_element(constraint: &TypeElem, context: &mut Context) -> WithExtraTypeDecls {
+pub fn convert_type_element(
+    constraint: &TypeElem,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> WithExtraTypeDecls {
     match constraint.types.as_slice() {
         [constraint] => match constraint {
-            TypeTerm::Type(typ) => convert_unnamed_type(typ, context),
+            TypeTerm::Type(typ) => convert_unnamed_type(typ, context, settings),
             // TODO Maybe implement these as `AsRef<Type>`??
             other => unimplemented![
                 "Underlying type constraints are not currently supported, got: {other:?}"

@@ -1,5 +1,6 @@
 pub mod ast;
 pub mod cli;
+pub mod global_data;
 pub mod hooks;
 pub mod package;
 pub mod transform;
@@ -10,6 +11,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use clap::Parser;
 use cli::Cli;
+use global_data::Settings;
 use hooks::{
     apply::pre,
     pre::{
@@ -51,6 +53,7 @@ fn main() {
         &mut context,
         cli.input.clone(),
         cli.output.clone().unwrap(),
+        &mut Settings::default(),
     ) {
         eprintln!("Could not convert file, got error: {err}");
     }

@@ -5,6 +5,7 @@ use crate::{
         ArrayType, BasicLit, Call, CompositeLit, Element, Expression, Field, FuncLit, Ident, Index,
         KeyedElement, LiteralValue, MapType, NameType, Selector, Slice, SliceType, Type,
     },
+    global_data::Settings,
     transform::{
         statements::convert_block_stmt,
         types::{WithExtraTypeDecls, convert_unnamed_type},
@@ -19,7 +20,11 @@ use super::{
     types::{AnonymousType, convert_name, convert_struct, generate_type_name},
 };
 
-fn convert_function_literal(func: &FuncLit, context: &mut Context) -> String {
+fn convert_function_literal(
+    func: &FuncLit,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> String {
     let context = &mut context.next_scope().unwrap();
     assert_eq!(context.scope.borrow().kind, ScopeKind::FunctionLit);
     let mut extras = vec![];
@@ -28,7 +33,7 @@ fn convert_function_literal(func: &FuncLit, context: &mut Context) -> String {
         let WithExtraTypeDecls {
             typ,
             extras: param_extras,
-        } = convert_unnamed_type(&param.typ, context);
+        } = convert_unnamed_type(&param.typ, context, settings);
         extras.extend(param_extras);
 
         match param.identifiers.as_slice() {
@@ -71,7 +76,7 @@ fn convert_function_literal(func: &FuncLit, context: &mut Context) -> String {
         let WithExtraTypeDecls {
             typ,
             extras: res_extras,
-        } = convert_unnamed_type(&res.typ, context);
+        } = convert_unnamed_type(&res.typ, context, settings);
         extras.extend(res_extras);
         // unnamed
         if res.identifiers.is_empty() {
@@ -93,12 +98,17 @@ fn convert_function_literal(func: &FuncLit, context: &mut Context) -> String {
         }
     };
 
-    let statements = convert_block_stmt(&func.body, context);
+    let statements = convert_block_stmt(&func.body, context, settings);
     // Note that `convert_block_stmt` wraps the block in braces so we don't need to wrap the body of the function in braces here
     format!("|{params}|{result}{statements}")
 }
 
-fn convert_struct_literal(name: &str, values: &LiteralValue, context: &mut Context) -> String {
+fn convert_struct_literal(
+    name: &str,
+    values: &LiteralValue,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> String {
     let struct_type = context.get_type_or_unknown(name);
     let field_types = resolve_struct_fields_for_go_type(struct_type.0, &struct_type.1);
     let mut fields = vec![];
@@ -106,9 +116,11 @@ fn convert_struct_literal(name: &str, values: &LiteralValue, context: &mut Conte
     let mut unnamed_fields = false;
     for (i, KeyedElement { key, val }) in values.values.iter().enumerate() {
         // We really should be checking that this is an identifier but we assume we are converting valid code.
-        let key = key.as_ref().map(|key| convert_element(key, context));
+        let key = key
+            .as_ref()
+            .map(|key| convert_element(key, context, settings));
         let val = match val {
-            Element::Expr(expr) => convert_expr(expr, context),
+            Element::Expr(expr) => convert_expr(expr, context, settings),
             Element::LitValue(lit_value) => match &field_types.0[i].field {
                 Field::Named(named_field) => convert_composite_literal(
                     &CompositeLit {
@@ -116,8 +128,9 @@ fn convert_struct_literal(name: &str, values: &LiteralValue, context: &mut Conte
                         val: lit_value.clone(),
                     },
                     context,
+                    settings,
                 ),
-                Field::Embedded(_embedded_field) => convert_lit_value(lit_value, context),
+                Field::Embedded(_embedded_field) => convert_lit_value(lit_value, context, settings),
             },
         };
         if key.is_none() {
@@ -144,30 +157,37 @@ fn convert_struct_literal(name: &str, values: &LiteralValue, context: &mut Conte
     }
 }
 
-fn convert_map_literal(map: &MapType, val: &LiteralValue, context: &mut Context) -> String {
-    let key_type = convert_unnamed_type(&map.key, context).typ;
-    let val_type = convert_unnamed_type(&map.val, context).typ;
+fn convert_map_literal(
+    map: &MapType,
+    val: &LiteralValue,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> String {
+    let key_type = convert_unnamed_type(&map.key, context, settings).typ;
+    let val_type = convert_unnamed_type(&map.val, context, settings).typ;
     let mut contents = vec![];
     for KeyedElement { key, val } in &val.values {
         let key = key.as_ref().expect("unkeyed map found");
         let key = match key {
-            Element::Expr(expr) => convert_expr(expr, context),
+            Element::Expr(expr) => convert_expr(expr, context, settings),
             Element::LitValue(lit_value) => convert_composite_literal(
                 &CompositeLit {
                     typ: *map.key.clone(),
                     val: lit_value.clone(),
                 },
                 context,
+                settings,
             ),
         };
         let val = match val {
-            Element::Expr(expr) => convert_expr(expr, context),
+            Element::Expr(expr) => convert_expr(expr, context, settings),
             Element::LitValue(lit_value) => convert_composite_literal(
                 &CompositeLit {
                     typ: *map.val.clone(),
                     val: lit_value.clone(),
                 },
                 context,
+                settings,
             ),
         };
         contents.push((key, val));
@@ -180,8 +200,13 @@ fn convert_map_literal(map: &MapType, val: &LiteralValue, context: &mut Context)
     format!("{{\nlet mut map = HashMap::<{key_type}, {val_type}>::new();\n{contents}\nmap\n}}")
 }
 
-fn convert_array_literal(arr: &ArrayType, val: &LiteralValue, context: &mut Context) -> String {
-    let el_type = convert_unnamed_type(&arr.typ, context).typ;
+fn convert_array_literal(
+    arr: &ArrayType,
+    val: &LiteralValue,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> String {
+    let el_type = convert_unnamed_type(&arr.typ, context, settings).typ;
     match &*arr.typ {
         Type::Struct(_) => {
             context
@@ -191,7 +216,7 @@ fn convert_array_literal(arr: &ArrayType, val: &LiteralValue, context: &mut Cont
         }
         _ => {}
     }
-    let len = convert_expr(&arr.len, context);
+    let len = convert_expr(&arr.len, context, settings);
     let mut elements = vec![];
     for KeyedElement { key, val } in &val.values {
         if key.is_some() {
@@ -199,7 +224,7 @@ fn convert_array_literal(arr: &ArrayType, val: &LiteralValue, context: &mut Cont
         }
 
         let val = match val {
-            Element::Expr(expr) => convert_expr(expr, context),
+            Element::Expr(expr) => convert_expr(expr, context, settings),
             Element::LitValue(lit_value) => convert_composite_literal(
                 &CompositeLit {
                     typ: Type::Name(NameType::Ident(Ident {
@@ -208,6 +233,7 @@ fn convert_array_literal(arr: &ArrayType, val: &LiteralValue, context: &mut Cont
                     val: lit_value.clone(),
                 },
                 context,
+                settings,
             ),
         };
         elements.push(val);
@@ -216,7 +242,12 @@ fn convert_array_literal(arr: &ArrayType, val: &LiteralValue, context: &mut Cont
     format!("{{\nlet array: [{el_type}; {len}] = [{elements}];\narray\n}}")
 }
 
-fn convert_slice_literal(slice: &SliceType, val: &LiteralValue, context: &mut Context) -> String {
+fn convert_slice_literal(
+    slice: &SliceType,
+    val: &LiteralValue,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> String {
     let len = Expression::BasicLit(BasicLit {
         kind: LitKind::Integer,
         value: val.values.len().to_string(),
@@ -225,13 +256,19 @@ fn convert_slice_literal(slice: &SliceType, val: &LiteralValue, context: &mut Co
         len: Box::new(len),
         typ: slice.typ.clone(),
     };
-    let backing_array = convert_array_literal(&array_type, val, context);
+    let backing_array = convert_array_literal(&array_type, val, context, settings);
     format!("{backing_array}.as_slice()")
 }
 
-fn convert_composite_literal(lit: &CompositeLit, context: &mut Context) -> String {
+fn convert_composite_literal(
+    lit: &CompositeLit,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> String {
     match &lit.typ {
-        Type::Name(name) => convert_struct_literal(&convert_name(name), &lit.val, context),
+        Type::Name(name) => {
+            convert_struct_literal(&convert_name(name), &lit.val, context, settings)
+        }
         Type::Instantiated(instantiated) => {
             match resolve_type_instantiation(instantiated.clone(), context.clone()).0 {
                 GoType::Declared(typ) => convert_composite_literal(
@@ -240,17 +277,23 @@ fn convert_composite_literal(lit: &CompositeLit, context: &mut Context) -> Strin
                         val: lit.val.clone(),
                     },
                     context,
+                    settings,
                 ),
-                _ => convert_struct_literal(&convert_name(&instantiated.name), &lit.val, context),
+                _ => convert_struct_literal(
+                    &convert_name(&instantiated.name),
+                    &lit.val,
+                    context,
+                    settings,
+                ),
             }
         }
-        Type::Map(map) => convert_map_literal(map, &lit.val, context),
-        Type::Array(arr) => convert_array_literal(arr, &lit.val, context),
-        Type::Slice(slice) => convert_slice_literal(slice, &lit.val, context),
+        Type::Map(map) => convert_map_literal(map, &lit.val, context, settings),
+        Type::Array(arr) => convert_array_literal(arr, &lit.val, context, settings),
+        Type::Slice(slice) => convert_slice_literal(slice, &lit.val, context, settings),
         Type::Struct(struct_type) => {
-            let name = generate_type_name(AnonymousType::Struct(struct_type));
-            let extras = convert_struct(&name, struct_type, context);
-            convert_struct_literal(&name, &lit.val, context)
+            let name = generate_type_name(AnonymousType::Struct(struct_type), settings);
+            let extras = convert_struct(&name, struct_type, context, settings);
+            convert_struct_literal(&name, &lit.val, context, settings)
         }
         other => unimplemented![
             "Not all composite literals can be transformed yet, failed to convert {other:?}"
@@ -258,21 +301,25 @@ fn convert_composite_literal(lit: &CompositeLit, context: &mut Context) -> Strin
     }
 }
 
-fn convert_element(element: &Element, context: &mut Context) -> String {
+fn convert_element(element: &Element, context: &mut Context, settings: &mut Settings) -> String {
     match element {
-        Element::Expr(expr) => convert_expr(expr, context),
-        Element::LitValue(lit_value) => convert_lit_value(lit_value, context),
+        Element::Expr(expr) => convert_expr(expr, context, settings),
+        Element::LitValue(lit_value) => convert_lit_value(lit_value, context, settings),
     }
 }
 
-fn convert_lit_value(lit_value: &LiteralValue, context: &mut Context) -> String {
+fn convert_lit_value(
+    lit_value: &LiteralValue,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> String {
     let mut elements = vec![];
     let mut keyed = false;
     for KeyedElement { key, val } in &lit_value.values {
-        let element = convert_element(val, context);
+        let element = convert_element(val, context, settings);
         let key = if let Some(key) = key {
             keyed = true;
-            let key = convert_element(key, context);
+            let key = convert_element(key, context, settings);
             format!("{key}: ")
         } else {
             String::new()
@@ -292,20 +339,20 @@ fn convert_lit_value(lit_value: &LiteralValue, context: &mut Context) -> String 
     }
 }
 
-fn convert_selector(selector: &Selector, context: &mut Context) -> String {
-    let left = convert_expr(&selector.x, context);
+fn convert_selector(selector: &Selector, context: &mut Context, settings: &mut Settings) -> String {
+    let left = convert_expr(&selector.x, context, settings);
     let right = &selector.sel.name;
     format!("{left}.{right}")
 }
 
-fn convert_index_expr(index: &Index, context: &mut Context) -> String {
+fn convert_index_expr(index: &Index, context: &mut Context, settings: &mut Settings) -> String {
     // TODO, Do type inference here to attempt to work out if this should be a type instantiation.
-    let left = convert_expr(&index.left, context);
-    let index = convert_expr(&index.index, context);
+    let left = convert_expr(&index.left, context, settings);
+    let index = convert_expr(&index.index, context, settings);
     format!("{left}[{index}]")
 }
 
-pub fn convert_call(call: &Call, context: &mut Context) -> String {
+pub fn convert_call(call: &Call, context: &mut Context, settings: &mut Settings) -> String {
     // TODO Handle passing variadic arguments.
     // TODO Handle passing rest arguments.
     // TODO Handle passing type arguments.
@@ -319,7 +366,7 @@ pub fn convert_call(call: &Call, context: &mut Context) -> String {
         let name = transform_ident(name);
         format!("{name}::from")
     } else {
-        convert_expr(&call.func, context)
+        convert_expr(&call.func, context, settings)
     };
     if call.dots {
         // unimplemented!("Cannot flatten rest arguments yet");
@@ -327,18 +374,18 @@ pub fn convert_call(call: &Call, context: &mut Context) -> String {
     let args = call
         .args
         .iter()
-        .map(|expr| convert_expr(expr, context))
+        .map(|expr| convert_expr(expr, context, settings))
         .collect::<Vec<_>>()
         .join(", ");
     format!("{func}({args})")
 }
 
-pub fn convert_expr(expr: &Expression, context: &mut Context) -> String {
+pub fn convert_expr(expr: &Expression, context: &mut Context, settings: &mut Settings) -> String {
     match expr {
         Expression::Ident(ident) => transform_ident(ident),
         Expression::Operation(op) => {
-            let x = convert_expr(&op.x, context);
-            let y = op.y.as_ref().map(|y| convert_expr(y, context));
+            let x = convert_expr(&op.x, context, settings);
+            let y = op.y.as_ref().map(|y| convert_expr(y, context, settings));
             let op: &str = op.op.into();
             match y {
                 Some(y) => format!("{x} {op} {y}"),
@@ -357,26 +404,26 @@ pub fn convert_expr(expr: &Expression, context: &mut Context) -> String {
             _ => lit.value.clone(),
         },
         Expression::Paren(expr) => {
-            let expr = convert_expr(&expr.expr, context);
+            let expr = convert_expr(&expr.expr, context, settings);
             format!("({expr})")
         }
-        Expression::Call(call) => convert_call(call, context),
-        Expression::FuncLit(func) => convert_function_literal(func, context),
-        Expression::Selector(selector) => convert_selector(selector, context),
-        Expression::Index(index) => convert_index_expr(index, context),
-        Expression::CompositeLit(lit) => convert_composite_literal(lit, context),
+        Expression::Call(call) => convert_call(call, context, settings),
+        Expression::FuncLit(func) => convert_function_literal(func, context, settings),
+        Expression::Selector(selector) => convert_selector(selector, context, settings),
+        Expression::Index(index) => convert_index_expr(index, context, settings),
+        Expression::CompositeLit(lit) => convert_composite_literal(lit, context, settings),
         Expression::Star(pointer) => {
-            let expr = convert_expr(&pointer.right, context);
+            let expr = convert_expr(&pointer.right, context, settings);
             format!("*{expr}")
         }
         Expression::IndexList(index_list) => todo!(),
-        Expression::Slice(slice) => convert_slice(slice, context),
+        Expression::Slice(slice) => convert_slice(slice, context, settings),
         // TODO Handle variadics properly.
         // We just pass the variable for now as if it wasn't attemting to be flattened.
         // This works most of the time as it is generally used to pass to variadic functions where we also remove the rest parameter from so we end up just passing a vec to a vec in most cases hopefully.
         Expression::Ellipsis(ellipsis) => {
             if let Some(elt) = ellipsis.elt.as_deref() {
-                convert_expr(elt, context)
+                convert_expr(elt, context, settings)
             } else {
                 "_".to_string()
             }
@@ -386,22 +433,24 @@ pub fn convert_expr(expr: &Expression, context: &mut Context) -> String {
             unreachable!["Invalid assumption made about range expressions, got: {range_expr:?}."]
         }
         Expression::TypeAssert(type_assertion) => {
-            let exp = convert_expr(&type_assertion.left, context);
-            let typ = convert_unnamed_type(type_assertion.right.as_ref().unwrap(), context).typ;
+            let exp = convert_expr(&type_assertion.left, context, settings);
+            let typ =
+                convert_unnamed_type(type_assertion.right.as_ref().unwrap(), context, settings).typ;
             format!("{exp}.as_type::<{typ}>()")
         }
         // This variant will be removed in future
         Expression::List(_expressions) => todo!(),
-        Expression::Type(typ) => convert_unnamed_type(typ, context).typ,
+        Expression::Type(typ) => convert_unnamed_type(typ, context, settings).typ,
     }
 }
 
-fn convert_slice(slice: &Slice, context: &mut Context) -> String {
-    let left = convert_expr(&slice.left, context);
-    let index = slice
-        .index
-        .each_ref()
-        .map(|index| index.as_deref().map(|exp| convert_expr(exp, context)));
+fn convert_slice(slice: &Slice, context: &mut Context, settings: &mut Settings) -> String {
+    let left = convert_expr(&slice.left, context, settings);
+    let index = slice.index.each_ref().map(|index| {
+        index
+            .as_deref()
+            .map(|exp| convert_expr(exp, context, settings))
+    });
 
     let index = match index {
         [None, None, None] => "..".to_string(),

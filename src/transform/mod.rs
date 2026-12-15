@@ -16,6 +16,7 @@ use crate::{
         Call, ConstSpec, Decl, Declaration, Expression, File, FuncDecl, FuncType, Ident, Import,
         NameType, Package, ParameterSpec, Type, TypeSpec, VarSpec,
     },
+    global_data::Settings,
     type_inference::{Context, GoType, ScopeKind, is_iota_generator},
 };
 
@@ -24,6 +25,7 @@ pub fn convert_project(
     context: &mut Context,
     input_path: PathBuf,
     output_path: PathBuf,
+    settings: &mut Settings,
 ) -> Result<(), String> {
     assert_eq!(context.scope.borrow().kind, ScopeKind::Universe);
 
@@ -45,7 +47,7 @@ pub fn convert_project(
             path.to_string_lossy()
         );
         std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
-        convert_package(package, &mut context.next_scope().unwrap(), &path);
+        convert_package(package, &mut context.next_scope().unwrap(), &path, settings);
     }
     Ok(())
 }
@@ -54,6 +56,7 @@ pub fn convert_package(
     package: Package,
     context: &mut Context,
     path: &PathBuf,
+    settings: &mut Settings,
 ) -> Result<(), String> {
     assert_eq!(context.scope.borrow().kind, ScopeKind::File);
     for file in package.files {
@@ -62,9 +65,12 @@ pub fn convert_package(
         let name = go_path.file_name().unwrap();
         let path = path.join(name);
         println!("Writing file {}", path.to_string_lossy());
-        convert_file(file, &mut context.next_scope().unwrap(), |content| {
-            std::fs::write(path, content).map_err(|e| e.to_string())
-        })?;
+        convert_file(
+            file,
+            &mut context.next_scope().unwrap(),
+            |content| std::fs::write(path, content).map_err(|e| e.to_string()),
+            settings,
+        )?;
     }
     Ok(())
 }
@@ -73,19 +79,24 @@ pub fn convert_file(
     file: File,
     context: &mut Context,
     write: impl FnOnce(String) -> Result<(), String>,
+    settings: &mut Settings,
 ) -> Result<(), String> {
     eprintln!("Transforming file {}", file.path.to_string_lossy());
     assert_eq!(context.scope.borrow().kind, ScopeKind::File);
-    let content = convert_source(file, context)?;
+    let content = convert_source(file, context, settings)?;
     write(content)
 }
 
-pub fn convert_source(file: File, context: &mut Context) -> Result<String, String> {
+pub fn convert_source(
+    file: File,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> Result<String, String> {
     assert_eq!(context.scope.borrow().kind, ScopeKind::File);
     let declarations = file
         .decl
         .iter()
-        .map(|decl| convert_decl(decl, context))
+        .map(|decl| convert_decl(decl, context, settings))
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(declarations.join("\n"))
@@ -101,12 +112,18 @@ fn convert_import(import: &Import, _context: &mut Context) -> Result<String, Str
     }
 }
 
-fn convert_decl(decl: &Declaration, context: &mut Context) -> Result<String, String> {
+fn convert_decl(
+    decl: &Declaration,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> Result<String, String> {
     match decl {
-        Declaration::Type(type_decl) => Ok(convert_type_decl(type_decl, context)),
-        Declaration::Function(func_decl) => Ok(convert_function(func_decl, context)),
-        Declaration::Const(const_decl) => Ok(convert_const_decl(const_decl, context)),
-        Declaration::Variable(var_decl) => Ok(convert_variable_decl(var_decl, true, context)),
+        Declaration::Type(type_decl) => Ok(convert_type_decl(type_decl, context, settings)),
+        Declaration::Function(func_decl) => Ok(convert_function(func_decl, context, settings)),
+        Declaration::Const(const_decl) => Ok(convert_const_decl(const_decl, context, settings)),
+        Declaration::Variable(var_decl) => {
+            Ok(convert_variable_decl(var_decl, true, context, settings))
+        }
     }
 }
 
@@ -130,7 +147,11 @@ pub fn transform_ident(ident: &Ident) -> String {
     }
 }
 
-fn convert_type_decl(type_d: &Decl<TypeSpec>, context: &mut Context) -> String {
+fn convert_type_decl(
+    type_d: &Decl<TypeSpec>,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> String {
     let mut type_decls = vec![];
     for spec in &type_d.specs {
         if !spec.params.is_empty() {
@@ -142,12 +163,17 @@ fn convert_type_decl(type_d: &Decl<TypeSpec>, context: &mut Context) -> String {
             &spec.typ,
             spec.alias,
             context,
+            settings,
         ));
     }
     type_decls.join("\n")
 }
 
-pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -> String {
+pub fn convert_const_decl(
+    const_decl: &Decl<ConstSpec>,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> String {
     let mut extras = vec![];
     let mut declarations = vec![];
     if is_iota_generator(const_decl, context) {
@@ -160,7 +186,7 @@ pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -
                     name: "int".to_string(),
                 }))
             });
-            let typ = convert_unnamed_type(&typ, context).add_to(&mut extras);
+            let typ = convert_unnamed_type(&typ, context, settings).add_to(&mut extras);
             let typ = format!(": {typ}");
             return const_decl
                 .specs
@@ -175,7 +201,7 @@ pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -
             && let [Expression::Ident(name)] = args.as_slice()
             && name.as_str() == "iota"
         {
-            let func = convert_expr(&func, context);
+            let func = convert_expr(&func, context, settings);
             let (typ, mut context) = const_decl.specs[0]
                 .typ
                 .clone()
@@ -183,7 +209,7 @@ pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -
                 .unwrap_or_else(|| {
                     context.get_variable_or_unknown(const_decl.specs[0].name[0].as_str())
                 });
-            let typ = convert_go_type(typ, &mut context).add_to(&mut extras);
+            let typ = convert_go_type(typ, &mut context, settings).add_to(&mut extras);
             let typ = format!(": {typ}");
             return const_decl
                 .specs
@@ -201,7 +227,7 @@ pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -
             let WithExtraTypeDecls {
                 typ,
                 extras: const_extras,
-            } = convert_unnamed_type(typ, context);
+            } = convert_unnamed_type(typ, context, settings);
             extras.extend(const_extras);
             if typ == "String" {
                 format!(": &str")
@@ -215,7 +241,7 @@ pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -
             let WithExtraTypeDecls {
                 typ,
                 extras: const_extras,
-            } = convert_go_type(typ, context);
+            } = convert_go_type(typ, context, settings);
             extras.extend(const_extras);
             if typ == "String" {
                 format!(": &str")
@@ -225,7 +251,7 @@ pub fn convert_const_decl(const_decl: &Decl<ConstSpec>, context: &mut Context) -
         };
         for (name, value) in spec.name.iter().zip(spec.values.iter()) {
             let name = transform_ident(name);
-            let value = convert_expr(value, context);
+            let value = convert_expr(value, context, settings);
             declarations.push(format!("const {name}{typ} = {value};"))
         }
     }
@@ -247,15 +273,16 @@ pub fn convert_variable_decl(
     var_decl: &Decl<VarSpec>,
     global: bool,
     context: &mut Context,
+    settings: &mut Settings,
 ) -> String {
     let mut extras = vec![];
     let mut declarations = vec![];
     for spec in &var_decl.specs {
         let typ = if let Some(typ) = &spec.typ {
-            convert_unnamed_type(typ, context).add_to(&mut extras)
+            convert_unnamed_type(typ, context, settings).add_to(&mut extras)
         } else {
             let (typ, mut context) = context.get_variable_or_unknown(spec.name[0].as_str());
-            convert_go_type(typ, &mut context).add_to(&mut extras)
+            convert_go_type(typ, &mut context, settings).add_to(&mut extras)
         };
         let typ = format!(": {typ}");
         if spec.values.is_empty() {
@@ -271,7 +298,7 @@ pub fn convert_variable_decl(
         } else {
             for (name, value) in spec.name.iter().zip(spec.values.iter()) {
                 let name = transform_ident(name);
-                let value = convert_expr(value, context);
+                let value = convert_expr(value, context, settings);
                 let rust_decl = if global {
                     format!("static mut {name}{typ} = {value};")
                 } else {
@@ -285,16 +312,21 @@ pub fn convert_variable_decl(
     declarations.join("\n")
 }
 
-fn convert_function(func: &FuncDecl, context: &mut Context) -> String {
+fn convert_function(func: &FuncDecl, context: &mut Context, settings: &mut Settings) -> String {
     eprintln!("Transforming function {}", func.name.as_str());
     let context = &mut context.next_scope().unwrap();
     assert_eq!(context.scope.borrow().kind, ScopeKind::FunctionDecl);
-    let (signature, initialisation_code) =
-        convert_function_signature(&transform_ident(&func.name), &func.recv, &func.typ, context);
+    let (signature, initialisation_code) = convert_function_signature(
+        &transform_ident(&func.name),
+        &func.recv,
+        &func.typ,
+        context,
+        settings,
+    );
     let recv = &func.recv;
 
     let func = if let Some(body) = &func.body {
-        let mut statements = convert_block_stmt(body, context);
+        let mut statements = convert_block_stmt(body, context, settings);
         // We insert the initialisation code like variables that in go are declared in the function result at the top of the rust function body, after the opening brace.
         statements.insert_str(1, initialisation_code.as_str());
         // Note that `convert_block_stmt` wraps the block in braces so we don't need to wrap the body of the function in braces here
@@ -312,7 +344,7 @@ fn convert_function(func: &FuncDecl, context: &mut Context) -> String {
                 "Reciever types can only be a defined type or pointer to a defined type"
             ),
         };
-        let recv_type = convert_unnamed_type(recv_type, context).typ;
+        let recv_type = convert_unnamed_type(recv_type, context, settings).typ;
         format!("impl {recv_type} {{\n{func}\n}}")
     } else {
         func
@@ -326,6 +358,7 @@ pub fn convert_function_signature(
     recv: &Option<Vec<ParameterSpec>>,
     func: &FuncType,
     context: &mut Context,
+    settings: &mut Settings,
 ) -> (String, String) {
     let mut type_params = vec![];
     let mut extras = vec![];
@@ -333,7 +366,7 @@ pub fn convert_function_signature(
         let WithExtraTypeDecls {
             typ,
             extras: arg_extras,
-        } = convert_type_element(&arg.constraint, context);
+        } = convert_type_element(&arg.constraint, context, settings);
         extras.extend(arg_extras);
         for name in &arg.name {
             let name = transform_ident(name);
@@ -353,7 +386,7 @@ pub fn convert_function_signature(
         let WithExtraTypeDecls {
             typ,
             extras: param_extras,
-        } = convert_unnamed_type(&param.typ, context);
+        } = convert_unnamed_type(&param.typ, context, settings);
         extras.extend(param_extras);
 
         match param.identifiers.as_slice() {
@@ -402,7 +435,7 @@ pub fn convert_function_signature(
         let WithExtraTypeDecls {
             typ,
             extras: res_extras,
-        } = convert_unnamed_type(&res.typ, context);
+        } = convert_unnamed_type(&res.typ, context, settings);
         extras.extend(res_extras);
         // unnamed
         if res.identifiers.is_empty() {
@@ -439,6 +472,7 @@ mod tests {
 
     use crate::{
         Context,
+        global_data::Settings,
         transform::convert_source,
         type_inference::{Scope, find_idents_in_file, infer_types_for_file},
     };
@@ -457,7 +491,12 @@ mod tests {
             &file,
             &mut Context::new(scope.clone()).next_scope().unwrap(),
         );
-        let res = convert_source(file, &mut Context::new(scope).next_scope().unwrap()).unwrap();
+        let res = convert_source(
+            file,
+            &mut Context::new(scope).next_scope().unwrap(),
+            &mut Settings::default(),
+        )
+        .unwrap();
         assert_eq!(res, rust);
     }
 
@@ -1472,7 +1511,12 @@ mod tests {
                 &file,
                 &mut Context::new(scope.clone()).next_scope().unwrap(),
             );
-            let got = convert_source(file, &mut Context::new(scope).next_scope().unwrap()).unwrap();
+            let got = convert_source(
+                file,
+                &mut Context::new(scope).next_scope().unwrap(),
+                &mut Settings::default(),
+            )
+            .unwrap();
             let output_path = dir.path().join("output.rs");
             if let Ok(expected) = std::fs::read_to_string(&output_path) {
                 assert_eq!(got, expected, "{}", dir.file_name().to_string_lossy());
