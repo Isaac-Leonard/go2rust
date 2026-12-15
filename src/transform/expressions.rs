@@ -14,7 +14,10 @@ use crate::{
     },
 };
 
-use super::{transform_ident, types::convert_name};
+use super::{
+    transform_ident,
+    types::{AnonymousType, convert_name, convert_struct, generate_type_name},
+};
 
 fn convert_function_literal(func: &FuncLit, context: &mut Context) -> String {
     let context = &mut context.next_scope().unwrap();
@@ -232,6 +235,11 @@ fn convert_composite_literal(lit: &CompositeLit, context: &mut Context) -> Strin
         Type::Map(map) => convert_map_literal(map, &lit.val, context),
         Type::Array(arr) => convert_array_literal(arr, &lit.val, context),
         Type::Slice(slice) => convert_slice_literal(slice, &lit.val, context),
+        Type::Struct(struct_type) => {
+            let name = generate_type_name(AnonymousType::Struct(struct_type));
+            let extras = convert_struct(&name, struct_type, context);
+            convert_struct_literal(&name, &lit.val, context)
+        }
         other => unimplemented![
             "Not all composite literals can be transformed yet, failed to convert {other:?}"
         ],

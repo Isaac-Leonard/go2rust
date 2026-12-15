@@ -320,14 +320,14 @@ pub fn convert_name(name: &NameType) -> String {
 }
 
 // This just exists to ensure we generate the correct names for the correct types, the internal fields are not used at all.
-enum AnonymousType<'a> {
+pub enum AnonymousType<'a> {
     #[allow(dead_code)]
     Struct(&'a StructType),
     #[allow(dead_code)]
     Interface(&'a InterfaceType),
 }
 
-fn generate_type_name(typ: AnonymousType) -> String {
+pub fn generate_type_name(typ: AnonymousType) -> String {
     let count = next_anon_count();
     match typ {
         AnonymousType::Struct(_) => format!("AnonymousStruct{count}"),
@@ -341,7 +341,7 @@ fn next_anon_count() -> usize {
     ANON_TYPE_COUNTER.fetch_add(1, Ordering::SeqCst) + 1
 }
 
-fn convert_struct(name: &str, typ: &StructType, context: &mut Context) -> Vec<String> {
+pub fn convert_struct(name: &str, typ: &StructType, context: &mut Context) -> Vec<String> {
     let mut decls = vec![];
     let header = format!("struct {name}");
     let mut fields = vec![];
