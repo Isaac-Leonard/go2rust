@@ -39,6 +39,65 @@ pub fn infer_types_for_file(ast: &File, context: &mut Context) {
     }
 }
 
+fn infer_types_for_decl<S: Spec + Debug>(decl: &Decl<S>, context: &mut Context) {
+    for spec in &decl.specs {
+        infer_types_for_spec(spec, context);
+    }
+}
+
+fn infer_types_for_spec<S: Spec + Debug>(spec: &S, context: &mut Context) {
+    //    eprintln!("variables: {:?}", context.scope.borrow().package);
+    //    eprintln!("variables: {:?}", context.scope.borrow().variables);
+    //    eprintln!("got variables: {:?}", spec.names());
+    if let Some(typ) = spec.typ() {
+        infer_types_in_type(typ, context);
+    }
+    for value in spec.values() {
+        infer_types_in_expression(value, context);
+    }
+
+    if spec.names().len() == spec.values().len() {
+        for (name, value) in spec.names().iter().zip(spec.values()) {
+            if context
+                .get_local_variable(&name.name)
+                .unwrap_or_default()
+                .is_unknown()
+            {
+                context
+                    .set_local_variable(name.as_str(), infer_type_for_expression(value, context).0);
+            };
+        }
+    } else if let [value] = spec.values().as_slice() {
+        match value {
+            Expression::Call(call) => {
+                let typ = infer_type_for_call(call, context);
+                // If this doesn't return a list then something has gone wrong and we just do nothing.
+                if let GoType::List(list) = typ.0 {
+                    for (name, value) in spec.names().iter().zip(list) {
+                        if context.get_local_variable(&name.name).unwrap().is_unknown() {
+                            context.set_local_variable(name.as_str(), value.into());
+                        };
+                    }
+                }
+            }
+            Expression::TypeAssert(type_assertion) => {
+                context.set_local_variable(
+                    spec.names()[0].as_str(),
+                    type_assertion.right.as_deref().unwrap().clone().into(),
+                );
+                context.set_local_variable(spec.names()[1].as_str(), GoType::bool());
+            }
+            _ => {}
+        }
+    } else if spec.values().len() == 0 {
+        // Nothing to do, we must assume that the variables have declared their types.
+    } else {
+        todo![
+            "Cannot yet infer types for functions with multiple return types or type assertions, got declaration {spec:?}"
+        ]
+    }
+}
+
 fn infer_types_for_func_decl(func_decl: &FuncDecl, context: &mut Context) {
     let mut context = context.next_scope().unwrap();
     assert_eq!(context.scope.borrow().kind, ScopeKind::FunctionDecl);
@@ -49,10 +108,47 @@ fn infer_types_for_func_decl(func_decl: &FuncDecl, context: &mut Context) {
     }
 }
 
-fn infer_types_in_block_statement(block: &BlockStmt, context: &mut Context) {
-    for stmt in &block.list {
-        infer_types_in_stmt(stmt, context);
+fn infer_types_in_type_decl(decl: &Decl<TypeSpec>, context: &mut Context) {
+    for spec in &decl.specs {
+        let mut context = if !spec.params.is_empty() {
+            let context = context.next_scope().unwrap();
+            assert_eq!(context.scope.borrow().kind, ScopeKind::Type);
+            context
+        } else {
+            context.clone()
+        };
+        infer_types_in_type(&spec.typ, &mut context);
     }
+}
+
+/// This just exists to check for IOTA generators and handles them separatelyy otherwise passes to the normal `infer_types_for_decl` function.
+fn infer_types_for_const_decl(decl: &Decl<ConstSpec>, context: &mut Context) {
+    if is_iota_generator(decl, context) {
+        let typ = decl.specs[0]
+            .typ
+            .as_ref()
+            .map(|t| t.clone().into())
+            .unwrap_or_else(|| infer_type_for_expression(&decl.specs[0].values[0], context).0);
+        for spec in &decl.specs {
+            for name in &spec.name {
+                context.set_local_variable(name.as_str(), typ.clone());
+            }
+        }
+    } else {
+        infer_types_for_decl(decl, context)
+    }
+}
+
+pub fn is_iota_generator(decl: &Decl<ConstSpec>, _context: &mut Context) -> bool {
+    if !decl.specs[0].values.len() == 1 {
+        return false;
+    }
+    if decl.specs.len() == 1 || !decl.specs.iter().skip(1).all(|spec| spec.values.is_empty()) {
+        return false;
+    }
+    // We could maybe be checking here more but further checks are complex and likely redundant.
+    // TODO Do more checks
+    true
 }
 
 fn infer_types_in_stmt(stmt: &Statement, context: &mut Context) {
@@ -95,16 +191,9 @@ fn infer_types_in_stmt(stmt: &Statement, context: &mut Context) {
     }
 }
 
-fn infer_types_in_type_decl(decl: &Decl<TypeSpec>, context: &mut Context) {
-    for spec in &decl.specs {
-        let mut context = if !spec.params.is_empty() {
-            let context = context.next_scope().unwrap();
-            assert_eq!(context.scope.borrow().kind, ScopeKind::Type);
-            context
-        } else {
-            context.clone()
-        };
-        infer_types_in_type(&spec.typ, &mut context);
+fn infer_types_in_block_statement(block: &BlockStmt, context: &mut Context) {
+    for stmt in &block.list {
+        infer_types_in_stmt(stmt, context);
     }
 }
 
@@ -161,6 +250,18 @@ fn infer_types_in_type_switch_statement(switch_stmt: &TypeSwitchStmt, context: &
     }
 }
 
+fn infer_types_in_select_statement(select_stmt: &SelectStmt, context: &mut Context) {
+    for clause in &select_stmt.body.body {
+        let mut context = context.next_scope().unwrap();
+        for stmt in &clause.body {
+            infer_types_in_stmt(stmt, &mut context);
+        }
+        if let Some(comm) = &clause.comm {
+            infer_types_in_stmt(comm, &mut context);
+        }
+    }
+}
+
 fn infer_types_in_range_statement(range_stmt: &RangeStmt, context: &mut Context) {
     infer_types_in_expression(&range_stmt.expr, context);
     let Some(mut context) = context.next_scope() else {
@@ -188,6 +289,204 @@ fn infer_types_in_range_statement(range_stmt: &RangeStmt, context: &mut Context)
         }
     }
     infer_types_in_block_statement(&range_stmt.body, &mut context);
+}
+
+fn infer_types_for_for_statement(for_stmt: &crate::ast::ForStmt, context: &mut Context) {
+    let mut context = context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::For);
+    if let Some(init) = for_stmt.init.as_deref() {
+        infer_types_in_stmt(init, &mut context);
+    }
+    if let Some(cond) = for_stmt.cond.as_deref() {
+        infer_types_in_stmt(cond, &mut context);
+    }
+    if let Some(post) = for_stmt.post.as_deref() {
+        infer_types_in_stmt(post, &mut context);
+    }
+    infer_types_in_block_statement(&for_stmt.body, &mut context);
+}
+
+fn infer_types_in_if_statement(if_stmt: &IfStmt, context: &mut Context) {
+    let mut context = context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::If);
+    if let Some(init) = if_stmt.init.as_deref() {
+        infer_types_in_stmt(init, &mut context);
+    };
+    infer_types_in_block_statement(&if_stmt.body, &mut context.next_scope().unwrap());
+    if let Some(else_) = if_stmt.else_.as_deref() {
+        infer_types_in_stmt(else_, &mut context);
+    }
+}
+
+fn infer_types_in_expression(expr: &Expression, context: &mut Context) {
+    match expr {
+        Expression::Call(call) => infer_types_in_call(call, context),
+        Expression::Index(index) => {
+            infer_types_in_expression(&index.left, context);
+            infer_types_in_expression(&index.index, context);
+        }
+        Expression::IndexList(index_list) => {
+            infer_types_in_expression(&index_list.left, context);
+            for index in &index_list.indices {
+                infer_types_in_expression(index, context);
+            }
+        }
+        Expression::Slice(slice) => {
+            infer_types_in_expression(&slice.left, context);
+            for index in slice.index.iter().flatten() {
+                infer_types_in_expression(index, context);
+            }
+        }
+        Expression::FuncLit(func_lit) => infer_types_in_func_lit(func_lit, context),
+        Expression::Ellipsis(ellipsis) => {
+            if let Some(elt) = ellipsis.elt.as_deref() {
+                infer_types_in_expression(elt, context);
+            }
+        }
+        Expression::Selector(selector) => infer_types_in_expression(&selector.x, context),
+        Expression::Star(star_expression) => {
+            infer_types_in_expression(&star_expression.right, context)
+        }
+        Expression::Paren(paren_expression) => {
+            infer_types_in_expression(&paren_expression.expr, context)
+        }
+        Expression::TypeAssert(type_assertion) => {
+            infer_types_in_expression(&type_assertion.left, context);
+            if let Some(typ) = type_assertion.right.as_deref() {
+                infer_types_in_type(typ, context);
+            };
+        }
+        Expression::CompositeLit(composite_lit) => {
+            infer_types_in_type(&composite_lit.typ, context);
+            infer_types_in_literal_value(&composite_lit.val, context);
+        }
+        Expression::List(expressions) => {
+            for exp in expressions {
+                infer_types_in_expression(exp, context)
+            }
+        }
+        Expression::Operation(operation) => {
+            infer_types_in_expression(&operation.x, context);
+            if let Some(y) = operation.y.as_deref() {
+                infer_types_in_expression(y, context);
+            }
+        }
+        Expression::Type(typ) => infer_types_in_type(typ, context),
+        Expression::BasicLit(_) | Expression::Ident(_) | Expression::Range(_) => {}
+    }
+}
+
+fn infer_types_in_call(call: &crate::ast::Call, context: &mut Context) {
+    infer_types_in_expression(&call.func, context);
+    for argument in &call.args {
+        infer_types_in_expression(argument, context);
+    }
+}
+
+fn infer_types_in_func_lit(func_lit: &FuncLit, context: &mut Context) {
+    // I don't think we can have type parameters here and all argument and result types are named so we should just be good to infer the types in the function body like a normal statement.
+    let mut context = context.next_scope().unwrap();
+    if context.scope.borrow().kind != ScopeKind::FunctionLit {
+        panic!(
+            "scope: {:?}\nfunction: {:?}",
+            context.scope.borrow(),
+            func_lit
+        );
+    };
+    infer_types_in_block_statement(&func_lit.body, &mut context)
+}
+
+fn infer_types_in_literal_value(val: &crate::ast::LiteralValue, context: &mut Context) {
+    for KeyedElement { key, val } in &val.values {
+        if let Some(key) = key {
+            infer_types_in_element(key, context);
+        }
+        infer_types_in_element(val, context);
+    }
+}
+
+fn infer_types_in_element(val: &Element, context: &mut Context) {
+    match val {
+        Element::Expr(expression) => infer_types_in_expression(expression, context),
+        Element::LitValue(literal_value) => infer_types_in_literal_value(literal_value, context),
+    }
+}
+
+fn infer_types_in_type(typ: &Type, context: &mut Context) {
+    match typ {
+        Type::Interface(interface_type) => {
+            for element in &interface_type.elements {
+                match element {
+                    InterfaceElem::Method(method_elem) => {
+                        let mut context = context.next_scope().unwrap();
+                        infer_types_in_function_type(&method_elem.typ, &mut context)
+                    }
+                    InterfaceElem::Type(type_elem) => {
+                        infer_types_in_type_constraint(type_elem, context)
+                    }
+                }
+            }
+        }
+        Type::Instantiated(instantiated_type) => {
+            for argument in &instantiated_type.arguments {
+                infer_types_in_type(argument, context);
+            }
+        }
+        Type::Map(map_type) => {
+            infer_types_in_type(&map_type.key, context);
+            infer_types_in_type(&map_type.val, context);
+        }
+        Type::Array(array_type) => {
+            infer_types_in_expression(&array_type.len, context);
+            infer_types_in_type(&array_type.typ, context);
+        }
+        Type::Slice(slice_type) => infer_types_in_type(&slice_type.typ, context),
+        Type::Function(func_type) => {
+            let mut context = context.next_scope().unwrap();
+            infer_types_in_function_type(func_type, &mut context)
+        }
+        Type::Struct(struct_type) => {
+            for field in &struct_type.fields {
+                match &field.field {
+                    Field::Named(named_field) => infer_types_in_type(&named_field.typ, context),
+                    Field::Embedded(embedded_field) => {
+                        for argument in &embedded_field.type_args {
+                            infer_types_in_type(argument, context);
+                        }
+                    }
+                }
+            }
+        }
+        Type::Channel(channel_type) => infer_types_in_type(&channel_type.typ, context),
+        Type::Pointer(pointer_type) => infer_types_in_type(&pointer_type.typ, context),
+        Type::Paren(paren_type) => infer_types_in_type(&paren_type.typ, context),
+        Type::Name(_) => {}
+    }
+}
+
+fn infer_types_in_function_type(func: &FuncType, context: &mut Context) {
+    for type_param in &func.typ_params {
+        infer_types_in_type_constraint(&type_param.constraint, context);
+    }
+
+    for param in &func.params {
+        infer_types_in_type(&param.typ, context);
+    }
+
+    for param in &func.result {
+        infer_types_in_type(&param.typ, context);
+    }
+}
+
+fn infer_types_in_type_constraint(constraint: &crate::ast::TypeElem, context: &mut Context) {
+    for term in &constraint.types {
+        match term {
+            TypeTerm::Type(typ) => infer_types_in_type(typ, context),
+            TypeTerm::UnderLyingType(under_lying_type) => {
+                infer_types_in_type(&under_lying_type.typ, context)
+            }
+        }
+    }
 }
 
 /// Resolves through named types and pointer types to find the inherent type.
@@ -358,304 +657,6 @@ fn substatute_type_arguments_in_type_parameter(
         Type::Paren(paren_type) => {
             substatute_type_arguments_in_type_parameter(&*paren_type.typ, arguments, context)
         }
-    }
-}
-
-fn infer_types_in_select_statement(select_stmt: &SelectStmt, context: &mut Context) {
-    for clause in &select_stmt.body.body {
-        let mut context = context.next_scope().unwrap();
-        for stmt in &clause.body {
-            infer_types_in_stmt(stmt, &mut context);
-        }
-        if let Some(comm) = &clause.comm {
-            infer_types_in_stmt(comm, &mut context);
-        }
-    }
-}
-
-fn infer_types_for_for_statement(for_stmt: &crate::ast::ForStmt, context: &mut Context) {
-    let mut context = context.next_scope().unwrap();
-    assert_eq!(context.scope.borrow().kind, ScopeKind::For);
-    if let Some(init) = for_stmt.init.as_deref() {
-        infer_types_in_stmt(init, &mut context);
-    }
-    if let Some(cond) = for_stmt.cond.as_deref() {
-        infer_types_in_stmt(cond, &mut context);
-    }
-    if let Some(post) = for_stmt.post.as_deref() {
-        infer_types_in_stmt(post, &mut context);
-    }
-    infer_types_in_block_statement(&for_stmt.body, &mut context);
-}
-
-fn infer_types_in_call(call: &crate::ast::Call, context: &mut Context) {
-    infer_types_in_expression(&call.func, context);
-    for argument in &call.args {
-        infer_types_in_expression(argument, context);
-    }
-}
-
-fn infer_types_in_expression(expr: &Expression, context: &mut Context) {
-    match expr {
-        Expression::Call(call) => infer_types_in_call(call, context),
-        Expression::Index(index) => {
-            infer_types_in_expression(&index.left, context);
-            infer_types_in_expression(&index.index, context);
-        }
-        Expression::IndexList(index_list) => {
-            infer_types_in_expression(&index_list.left, context);
-            for index in &index_list.indices {
-                infer_types_in_expression(index, context);
-            }
-        }
-        Expression::Slice(slice) => {
-            infer_types_in_expression(&slice.left, context);
-            for index in slice.index.iter().flatten() {
-                infer_types_in_expression(index, context);
-            }
-        }
-        Expression::FuncLit(func_lit) => infer_types_in_func_lit(func_lit, context),
-        Expression::Ellipsis(ellipsis) => {
-            if let Some(elt) = ellipsis.elt.as_deref() {
-                infer_types_in_expression(elt, context);
-            }
-        }
-        Expression::Selector(selector) => infer_types_in_expression(&selector.x, context),
-        Expression::Star(star_expression) => {
-            infer_types_in_expression(&star_expression.right, context)
-        }
-        Expression::Paren(paren_expression) => {
-            infer_types_in_expression(&paren_expression.expr, context)
-        }
-        Expression::TypeAssert(type_assertion) => {
-            infer_types_in_expression(&type_assertion.left, context);
-            if let Some(typ) = type_assertion.right.as_deref() {
-                infer_types_in_type(typ, context);
-            };
-        }
-        Expression::CompositeLit(composite_lit) => {
-            infer_types_in_type(&composite_lit.typ, context);
-            infer_types_in_literal_value(&composite_lit.val, context);
-        }
-        Expression::List(expressions) => {
-            for exp in expressions {
-                infer_types_in_expression(exp, context)
-            }
-        }
-        Expression::Operation(operation) => {
-            infer_types_in_expression(&operation.x, context);
-            if let Some(y) = operation.y.as_deref() {
-                infer_types_in_expression(y, context);
-            }
-        }
-        Expression::Type(typ) => infer_types_in_type(typ, context),
-        Expression::BasicLit(_) | Expression::Ident(_) | Expression::Range(_) => {}
-    }
-}
-
-fn infer_types_in_literal_value(val: &crate::ast::LiteralValue, context: &mut Context) {
-    for KeyedElement { key, val } in &val.values {
-        if let Some(key) = key {
-            infer_types_in_element(key, context);
-        }
-        infer_types_in_element(val, context);
-    }
-}
-
-fn infer_types_in_element(val: &Element, context: &mut Context) {
-    match val {
-        Element::Expr(expression) => infer_types_in_expression(expression, context),
-        Element::LitValue(literal_value) => infer_types_in_literal_value(literal_value, context),
-    }
-}
-
-fn infer_types_in_func_lit(func_lit: &FuncLit, context: &mut Context) {
-    // I don't think we can have type parameters here and all argument and result types are named so we should just be good to infer the types in the function body like a normal statement.
-    let mut context = context.next_scope().unwrap();
-    if context.scope.borrow().kind != ScopeKind::FunctionLit {
-        panic!(
-            "scope: {:?}\nfunction: {:?}",
-            context.scope.borrow(),
-            func_lit
-        );
-    };
-    infer_types_in_block_statement(&func_lit.body, &mut context)
-}
-
-fn infer_types_in_type(typ: &Type, context: &mut Context) {
-    match typ {
-        Type::Interface(interface_type) => {
-            for element in &interface_type.elements {
-                match element {
-                    InterfaceElem::Method(method_elem) => {
-                        let mut context = context.next_scope().unwrap();
-                        infer_types_in_function_type(&method_elem.typ, &mut context)
-                    }
-                    InterfaceElem::Type(type_elem) => {
-                        infer_types_in_type_constraint(type_elem, context)
-                    }
-                }
-            }
-        }
-        Type::Instantiated(instantiated_type) => {
-            for argument in &instantiated_type.arguments {
-                infer_types_in_type(argument, context);
-            }
-        }
-        Type::Map(map_type) => {
-            infer_types_in_type(&map_type.key, context);
-            infer_types_in_type(&map_type.val, context);
-        }
-        Type::Array(array_type) => {
-            infer_types_in_expression(&array_type.len, context);
-            infer_types_in_type(&array_type.typ, context);
-        }
-        Type::Slice(slice_type) => infer_types_in_type(&slice_type.typ, context),
-        Type::Function(func_type) => {
-            let mut context = context.next_scope().unwrap();
-            infer_types_in_function_type(func_type, &mut context)
-        }
-        Type::Struct(struct_type) => {
-            for field in &struct_type.fields {
-                match &field.field {
-                    Field::Named(named_field) => infer_types_in_type(&named_field.typ, context),
-                    Field::Embedded(embedded_field) => {
-                        for argument in &embedded_field.type_args {
-                            infer_types_in_type(argument, context);
-                        }
-                    }
-                }
-            }
-        }
-        Type::Channel(channel_type) => infer_types_in_type(&channel_type.typ, context),
-        Type::Pointer(pointer_type) => infer_types_in_type(&pointer_type.typ, context),
-        Type::Paren(paren_type) => infer_types_in_type(&paren_type.typ, context),
-        Type::Name(_) => {}
-    }
-}
-
-fn infer_types_in_function_type(func: &FuncType, context: &mut Context) {
-    for type_param in &func.typ_params {
-        infer_types_in_type_constraint(&type_param.constraint, context);
-    }
-
-    for param in &func.params {
-        infer_types_in_type(&param.typ, context);
-    }
-
-    for param in &func.result {
-        infer_types_in_type(&param.typ, context);
-    }
-}
-
-fn infer_types_in_type_constraint(constraint: &crate::ast::TypeElem, context: &mut Context) {
-    for term in &constraint.types {
-        match term {
-            TypeTerm::Type(typ) => infer_types_in_type(typ, context),
-            TypeTerm::UnderLyingType(under_lying_type) => {
-                infer_types_in_type(&under_lying_type.typ, context)
-            }
-        }
-    }
-}
-
-fn infer_types_in_if_statement(if_stmt: &IfStmt, context: &mut Context) {
-    let mut context = context.next_scope().unwrap();
-    assert_eq!(context.scope.borrow().kind, ScopeKind::If);
-    if let Some(init) = if_stmt.init.as_deref() {
-        infer_types_in_stmt(init, &mut context);
-    };
-    infer_types_in_block_statement(&if_stmt.body, &mut context.next_scope().unwrap());
-    if let Some(else_) = if_stmt.else_.as_deref() {
-        infer_types_in_stmt(else_, &mut context);
-    }
-}
-
-/// This just exists to check for IOTA generators and handles them separatelyy otherwise passes to the normal `infer_types_for_decl` function.
-fn infer_types_for_const_decl(decl: &Decl<ConstSpec>, context: &mut Context) {
-    if is_iota_generator(decl, context) {
-        let typ = decl.specs[0]
-            .typ
-            .as_ref()
-            .map(|t| t.clone().into())
-            .unwrap_or_else(|| infer_type_for_expression(&decl.specs[0].values[0], context).0);
-        for spec in &decl.specs {
-            for name in &spec.name {
-                context.set_local_variable(name.as_str(), typ.clone());
-            }
-        }
-    } else {
-        infer_types_for_decl(decl, context)
-    }
-}
-
-pub fn is_iota_generator(decl: &Decl<ConstSpec>, _context: &mut Context) -> bool {
-    if !decl.specs[0].values.len() == 1 {
-        return false;
-    }
-    if decl.specs.len() == 1 || !decl.specs.iter().skip(1).all(|spec| spec.values.is_empty()) {
-        return false;
-    }
-    // We could maybe be checking here more but further checks are complex and likely redundant.
-    // TODO Do more checks
-    true
-}
-fn infer_types_for_decl<S: Spec + Debug>(decl: &Decl<S>, context: &mut Context) {
-    for spec in &decl.specs {
-        infer_types_for_spec(spec, context);
-    }
-}
-
-fn infer_types_for_spec<S: Spec + Debug>(spec: &S, context: &mut Context) {
-    //    eprintln!("variables: {:?}", context.scope.borrow().package);
-    //    eprintln!("variables: {:?}", context.scope.borrow().variables);
-    //    eprintln!("got variables: {:?}", spec.names());
-    if let Some(typ) = spec.typ() {
-        infer_types_in_type(typ, context);
-    }
-    for value in spec.values() {
-        infer_types_in_expression(value, context);
-    }
-
-    if spec.names().len() == spec.values().len() {
-        for (name, value) in spec.names().iter().zip(spec.values()) {
-            if context
-                .get_local_variable(&name.name)
-                .unwrap_or_default()
-                .is_unknown()
-            {
-                context
-                    .set_local_variable(name.as_str(), infer_type_for_expression(value, context).0);
-            };
-        }
-    } else if let [value] = spec.values().as_slice() {
-        match value {
-            Expression::Call(call) => {
-                let typ = infer_type_for_call(call, context);
-                // If this doesn't return a list then something has gone wrong and we just do nothing.
-                if let GoType::List(list) = typ.0 {
-                    for (name, value) in spec.names().iter().zip(list) {
-                        if context.get_local_variable(&name.name).unwrap().is_unknown() {
-                            context.set_local_variable(name.as_str(), value.into());
-                        };
-                    }
-                }
-            }
-            Expression::TypeAssert(type_assertion) => {
-                context.set_local_variable(
-                    spec.names()[0].as_str(),
-                    type_assertion.right.as_deref().unwrap().clone().into(),
-                );
-                context.set_local_variable(spec.names()[1].as_str(), GoType::bool());
-            }
-            _ => {}
-        }
-    } else if spec.values().len() == 0 {
-        // Nothing to do, we must assume that the variables have declared their types.
-    } else {
-        todo![
-            "Cannot yet infer types for functions with multiple return types or type assertions, got declaration {spec:?}"
-        ]
     }
 }
 
