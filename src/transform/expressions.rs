@@ -11,7 +11,8 @@ use crate::{
         types::{WithExtraTypeDecls, convert_unnamed_type},
     },
     type_inference::{
-        Context, GoType, ScopeKind, resolve_struct_fields_for_go_type, resolve_type_instantiation,
+        Context, GoType, ScopeKind, resolve_struct_fields_for_go_type,
+        type_assignment::types::resolve_type_instantiation,
     },
 };
 
