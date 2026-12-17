@@ -9,5 +9,3 @@ pub use context::*;
 pub use go_types::*;
 pub use inference::*;
 pub use scope::*;
-pub use scope_resolution::*;
-pub use type_assignment::*;

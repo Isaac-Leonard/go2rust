@@ -125,15 +125,17 @@ fn add_type_decl_to_scope(decl: &crate::ast::Decl<crate::ast::TypeSpec>, scope: 
 }
 
 #[cfg(test)]
-pub mod test {
+mod test {
     use std::{assert_matches, cell::Ref};
 
     use gosyn::Parser;
 
     use crate::{
         ast::{NameType, Type},
-        type_inference::{GoType, Scope, ScopeKind, find_idents_in_file},
+        type_inference::{GoType, Scope, ScopeKind},
     };
+
+    use super::find_idents_in_file;
 
     fn get_scope_for(src: &'static str) -> Scope {
         let mut parser = Parser::from(src);

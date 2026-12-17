@@ -2,8 +2,8 @@ use gosyn::token::{LitKind, Operator};
 
 use crate::{
     ast::{
-        ArrayType, Call, Expression, Field, FieldDecl, NameType, Operation, ParenType, PointerType,
-        SliceType, Type,
+        ArrayType, Call, Expression, Field, FieldDecl, FuncType, InstantiatedType, NameType,
+        Operation, ParenType, PointerType, SliceType, Type,
     },
     type_inference::{Context, GoType},
 };
@@ -222,6 +222,177 @@ pub fn infer_type_for_operation(op: &Operation, context: &Context) -> (GoType, C
     }
 }
 
+/// Resolves through named types and pointer types to find the inherent type.
+pub fn resolve_to_base_type(typ: GoType, context: Context) -> (GoType, Context) {
+    match typ {
+        GoType::TypeParam(_)
+        | GoType::List(_)
+        | GoType::Type(_)
+        | GoType::Basic(_)
+        | GoType::Unknown
+        | GoType::Function(_) => (typ.clone(), context),
+        GoType::Declared(typ) => resolve_base_type_2(typ, context),
+        GoType::Pointer(go_type) => resolve_to_base_type(*go_type, context),
+    }
+}
+
+fn resolve_base_type_2(typ: Type, context: Context) -> (GoType, Context) {
+    match typ {
+        Type::Name(name_type) => match name_type {
+            NameType::Ident(name) => {
+                let (typ, context) = context.get_type_or_unknown(name.as_str());
+                resolve_to_base_type(typ, context)
+            }
+            // We just return unknown here because we currently only parse one file at a time and don't examine external packages.
+            // TODO Fix this once we start processing imports properly
+            _ => (GoType::Unknown, context),
+        },
+        Type::Instantiated(instantiated_type) => {
+            resolve_type_instantiation(instantiated_type, context)
+        }
+        Type::Map(_)
+        | Type::Array(_)
+        | Type::Slice(_)
+        | Type::Function(_)
+        | Type::Struct(_)
+        | Type::Channel(_)
+        | Type::Interface(_) => (GoType::Declared(typ), context),
+        Type::Pointer(PointerType { typ }) | Type::Paren(ParenType { typ }) => {
+            resolve_base_type_2(*typ, context)
+        }
+    }
+}
+
+pub fn resolve_type_instantiation(
+    instantiated_type: InstantiatedType,
+    context: Context,
+) -> (GoType, Context) {
+    let name = match instantiated_type.name {
+        NameType::Ident(name) => name,
+        NameType::Qualified(_) => {
+            // We cannot yet infer the types of types in other packages so we just return unknown.
+            return (GoType::Unknown, context);
+        }
+    };
+    let arguments = instantiated_type
+        .arguments
+        .iter()
+        .map(|argument| GoType::Declared(argument.clone()))
+        .collect();
+    let (typ, context) = context.get_type_or_unknown(name.as_str());
+    substatute_type_arguments_in_go_type_parameter(&typ, &arguments, &context)
+}
+
+fn substatute_type_arguments_in_go_type_parameter(
+    parameter: &GoType,
+    arguments: &Vec<GoType>,
+    context: &Context,
+) -> (GoType, Context) {
+    match parameter {
+        // Something has gone wrong here but what else should we do?
+        GoType::Basic(_) | GoType::Unknown => (parameter.clone(), context.clone()),
+        GoType::Pointer(ptr_type) => {
+            let (typ, context) =
+                substatute_type_arguments_in_go_type_parameter(ptr_type, arguments, context);
+            (GoType::Pointer(Box::new(typ)), context)
+        }
+        GoType::Function(func_type) => {
+            let (typ, context) =
+                substitute_type_arguments_in_function_type(func_type, arguments, context);
+            (GoType::Function(typ), context)
+        }
+        GoType::Declared(typ) => {
+            let (typ, context) =
+                substatute_type_arguments_in_type_parameter(typ, arguments, context);
+            (GoType::Declared(typ), context)
+        }
+        GoType::TypeParam(type_elem) => {
+            substatute_arguments_in_type_constraint(type_elem, arguments, context)
+        }
+        GoType::Type(typ) => {
+            let (typ, context) =
+                substatute_type_arguments_in_type_parameter(typ, arguments, context);
+            (GoType::Type(typ), context)
+        }
+        // Possible in the result of calls to generic functions.
+        GoType::List(items) => (
+            GoType::List(
+                items
+                    .iter()
+                    .map(|typ| {
+                        substatute_type_arguments_in_type_parameter(typ, arguments, context).0
+                    })
+                    .collect(),
+            ),
+            context.clone(),
+        ),
+    }
+}
+
+fn substatute_arguments_in_type_constraint(
+    type_elem: &crate::ast::TypeElem,
+    arguments: &[GoType],
+    context: &Context,
+) -> (GoType, Context) {
+    todo!()
+}
+
+fn substitute_type_arguments_in_function_type(
+    func_type: &FuncType,
+    arguments: &[GoType],
+    context: &Context,
+) -> (FuncType, Context) {
+    todo!()
+}
+
+fn substatute_type_arguments_in_type_parameter(
+    typ: &Type,
+    arguments: &[GoType],
+    context: &Context,
+) -> (Type, Context) {
+    match typ {
+        Type::Name(name) => match name {
+            NameType::Ident(ident) => todo!(),
+            NameType::Qualified(qualified_name) => todo!(),
+        },
+        Type::Instantiated(instantiated_type) => todo!(),
+        Type::Map(map_type) => todo!(),
+        Type::Array(array_type) => {
+            let (typ, context) =
+                substatute_type_arguments_in_type_parameter(&array_type.typ, arguments, context);
+            (Type::array(*array_type.len.clone(), typ), context)
+        }
+        Type::Slice(slice_type) => {
+            let (typ, context) = substatute_type_arguments_in_type_parameter(
+                &slice_type.typ.clone(),
+                arguments,
+                context,
+            );
+            (Type::slice(typ), context)
+        }
+        Type::Function(func_type) => {
+            let (typ, context) =
+                substitute_type_arguments_in_function_type(func_type, arguments, context);
+            (Type::Function(typ), context)
+        }
+        Type::Struct(struct_type) => todo!(),
+        Type::Channel(channel_type) => {
+            let (typ, context) =
+                substatute_type_arguments_in_type_parameter(&channel_type.typ, arguments, context);
+            (Type::channel(channel_type.dir.clone(), typ), context)
+        }
+        Type::Pointer(pointer_type) => {
+            let (typ, context) =
+                substatute_type_arguments_in_type_parameter(&pointer_type.typ, arguments, context);
+            (Type::pointer(typ), context)
+        }
+        Type::Interface(interface_type) => todo!(),
+        Type::Paren(paren_type) => {
+            substatute_type_arguments_in_type_parameter(&paren_type.typ, arguments, context)
+        }
+    }
+}
+
 #[cfg(test)]
 mod test {
     use std::{assert_matches, cell::RefCell, rc::Rc};
@@ -231,7 +402,8 @@ mod test {
     use crate::{
         ast::{ArrayType, BasicLit, Expression, NameType, SliceType, Type},
         type_inference::{
-            BasicType, Context, GoType, Scope, find_idents_in_file, infer_types_for_file,
+            BasicType, Context, GoType, Scope, scope_resolution::find_idents_in_file,
+            type_assignment::infer_types_for_file,
         },
     };
 

@@ -14,7 +14,7 @@ use crate::{
         NameType, Package, ParameterSpec, Type, TypeSpec, VarSpec,
     },
     global_data::Settings,
-    type_inference::{Context, GoType, ScopeKind, is_iota_generator},
+    type_inference::{Context, GoType, ScopeKind, type_assignment::is_iota_generator},
 };
 
 pub fn convert_project(
@@ -448,12 +448,9 @@ mod tests {
 
     use gosyn::Parser;
 
-    use crate::{
-        Context,
-        global_data::Settings,
-        transform::convert_source,
-        type_inference::{Scope, find_idents_in_file, infer_types_for_file},
-    };
+    use crate::type_inference::scope_resolution::find_idents_in_file;
+    use crate::type_inference::type_assignment::infer_types_for_file;
+    use crate::{Context, global_data::Settings, transform::convert_source, type_inference::Scope};
 
     /// Transforms the golang string into rust then asserts that it is exactly equal to the given rust string.
     fn assert_transformation(golang: &str, rust: &str) {

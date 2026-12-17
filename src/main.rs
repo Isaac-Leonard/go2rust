@@ -20,7 +20,9 @@ use hooks::{
     },
 };
 use package::parse_project;
-use type_inference::{Context, Scope, find_scopes_in_program, infer_types};
+use type_inference::{
+    Context, Scope, scope_resolution::find_scopes_in_program, type_assignment::infer_types,
+};
 
 fn main() {
     let cli = Cli::parse();

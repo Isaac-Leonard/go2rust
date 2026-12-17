@@ -6,11 +6,8 @@ use crate::{
         SliceType, Statement, SwitchStmt, Type, TypeSwitchStmt,
     },
     type_inference::{
-        BasicType, Context, GoType, ScopeKind, infer_type_for_expression,
-        type_assignment::{
-            expressions::infer_types_in_expression,
-            types::{infer_types_in_type, resolve_to_base_type},
-        },
+        BasicType, Context, GoType, ScopeKind, infer_type_for_expression, resolve_to_base_type,
+        type_assignment::{expressions::infer_types_in_expression, types::infer_types_in_type},
     },
 };
 

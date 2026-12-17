@@ -1,4 +1,4 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::collections::HashMap;
 
 use crate::{
     ast::{
@@ -10,14 +10,16 @@ use crate::{
 };
 
 pub struct Hooks {
-    pub types: Vec<&'static dyn Fn(&mut Type, &mut Context)>,
-    pub func_types: Vec<&'static dyn Fn(&mut FuncType, &mut Context)>,
-    pub statements: Vec<&'static dyn Fn(&mut Statement, &mut Context)>,
-    pub expressions: Vec<&'static dyn Fn(&mut Expression, &mut Context)>,
+    pub types: Vec<Hook<Type>>,
+    pub func_types: Vec<Hook<FuncType>>,
+    pub statements: Vec<Hook<Statement>>,
+    pub expressions: Vec<Hook<Expression>>,
 }
 
+pub type Hook<T> = &'static dyn Fn(&mut T, &mut Context);
+
 pub fn apply(program: &mut HashMap<String, Package>, context: &mut Context, hooks: &Hooks) {
-    for (_path, package) in program {
+    for package in program.values_mut() {
         apply_to_package(package, &mut context.next_scope().unwrap(), hooks)
     }
 }

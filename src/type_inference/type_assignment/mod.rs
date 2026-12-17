@@ -17,7 +17,7 @@ use crate::{
 use super::{infer_type_for_call, infer_type_for_expression};
 
 pub fn infer_types(program: &HashMap<String, Package>, context: &mut Context) {
-    for (_path, package) in program {
+    for package in program.values() {
         infer_types_in_package(package, &mut context.next_scope().unwrap());
     }
 }
@@ -89,7 +89,7 @@ fn infer_types_for_spec<S: Spec + Debug>(spec: &S, context: &mut Context) {
             }
             _ => {}
         }
-    } else if spec.values().len() == 0 {
+    } else if spec.values().is_empty() {
         // Nothing to do, we must assume that the variables have declared their types.
     } else {
         todo![
@@ -159,10 +159,12 @@ mod test {
 
     use crate::{
         ast::{NameType, Type},
-        type_inference::{BasicType, Context, GoType, Scope, find_idents_in_file},
+        type_inference::{
+            BasicType, Context, GoType, Scope, scope_resolution::find_idents_in_file,
+        },
     };
 
-    use crate::type_inference::infer_types_for_file;
+    use super::infer_types_for_file;
 
     fn infer_types_for(src: &'static str) -> Context {
         let mut parser = Parser::from(src);
