@@ -2,7 +2,7 @@ use gosyn::token::LitKind;
 
 use crate::{
     ast::{
-        ArrayType, BasicLit, Call, CompositeLit, Element, Expression, Field, FuncLit, Ident, Index,
+        ArrayType, Call, CompositeLit, Element, Expression, Field, FuncLit, Ident, Index,
         KeyedElement, LiteralValue, MapType, NameType, Selector, Slice, SliceType, Type,
     },
     global_data::Settings,
@@ -384,14 +384,11 @@ fn convert_array_literal(
 ) -> WithExtraTypeDecls {
     let mut extras = vec![];
     let el_type = convert_unnamed_type(&arr.typ, context, settings).add_to(&mut extras);
-    match &*arr.typ {
-        Type::Struct(_) => {
-            context
-                .scope
-                .borrow_mut()
-                .add_type(el_type.clone(), GoType::Declared(*arr.typ.clone()));
-        }
-        _ => {}
+    if let Type::Struct(_) = &*arr.typ {
+        context
+            .scope
+            .borrow_mut()
+            .add_type(el_type.clone(), GoType::Declared(*arr.typ.clone()));
     }
     let len = convert_expr(&arr.len, context, settings).add_to(&mut extras);
     let mut elements = vec![];
@@ -428,19 +425,39 @@ fn convert_slice_literal(
     context: &mut Context,
     settings: &mut Settings,
 ) -> WithExtraTypeDecls {
-    let len = Expression::BasicLit(BasicLit {
-        kind: LitKind::Integer,
-        value: val.values.len().to_string(),
-    });
-    let array_type = ArrayType {
-        len: Box::new(len),
-        typ: slice.typ.clone(),
-    };
-    let WithExtraTypeDecls {
-        typ: backing_array,
-        extras,
-    } = convert_array_literal(&array_type, val, context, settings);
-    let slice = format!("{backing_array}.as_slice()");
+    let mut extras = vec![];
+    let el_type = convert_unnamed_type(&slice.typ, context, settings).add_to(&mut extras);
+    if let Type::Struct(_) = &*slice.typ {
+        context
+            .scope
+            .borrow_mut()
+            .add_type(el_type.clone(), GoType::Declared(*slice.typ.clone()));
+    }
+    let mut elements = vec![];
+    for KeyedElement { key, val } in &val.values {
+        if key.is_some() {
+            unimplemented!("keyed array or slice literals are not supported")
+        }
+
+        let val = match val {
+            Element::Expr(expr) => convert_expr(expr, context, settings).add_to(&mut extras),
+            Element::LitValue(lit_value) => convert_composite_literal(
+                &CompositeLit {
+                    typ: Type::Name(NameType::Ident(Ident {
+                        name: el_type.clone(),
+                    })),
+                    val: lit_value.clone(),
+                },
+                context,
+                settings,
+            )
+            .add_to(&mut extras),
+        };
+        elements.push(val);
+    }
+    let elements = elements.join(", ");
+    // TODO Perform analysis here to determine if we should make a `Vec` instead.
+    let slice = format!("&[{elements}]");
     WithExtraTypeDecls { extras, typ: slice }
 }
 

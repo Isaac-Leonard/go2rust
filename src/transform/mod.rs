@@ -961,17 +961,14 @@ mod tests {
 
     #[test]
     fn transform_slice_literal_empty() {
-        assert_transformation(
-            "package main;\nfunc test (){[]int{}}",
-            "fn test(){\n{\nlet array: [int; 0] = [];\narray\n}.as_slice()\n}",
-        );
+        assert_transformation("package main;\nfunc test (){[]int{}}", "fn test(){\n&[]\n}");
     }
 
     #[test]
     fn transform_slice_literal_with_elements() {
         assert_transformation(
             "package main;\nfunc test (){[]int{4,5}}",
-            "fn test(){\n{\nlet array: [int; 2] = [4, 5];\narray\n}.as_slice()\n}",
+            "fn test(){\n&[4, 5]\n}",
         );
     }
 
