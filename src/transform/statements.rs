@@ -15,78 +15,6 @@ use super::{
     types::convert_unnamed_type,
 };
 
-/// Converts variable short form declarations to rust syntax.
-/// This currently only outputs variables declared as let mut such as:
-/// ```
-/// let mut variable=value;
-/// ```
-/// This means that all variables are treated as mutable.
-/// This function does not perform any type inference so will not output types on variables.
-/// Multi variable declarations are split into multiple single variable declarations in rust.
-///
-fn convert_short_variable_decl(
-    decl: &ShortVarDecl,
-    context: &mut Context,
-    settings: &mut Settings,
-) -> String {
-    let mut extras = vec![];
-    let names = decl
-        .name
-        .iter()
-        .map(transform_ident)
-        .map(|name| format!("mut {name}"))
-        .collect::<Vec<_>>();
-    let values = decl
-        .values
-        .iter()
-        .map(|value| convert_expr(value, context, settings).add_to(&mut extras))
-        .collect::<Vec<_>>();
-
-    let names = match names.as_slice() {
-        [name] => name.clone(),
-        names => {
-            let names = names.join(", ");
-            format!("({names})")
-        }
-    };
-
-    let values = match values.as_slice() {
-        [value] => value.to_string(),
-        values => {
-            let values = values.join(", ");
-            format!("({values})")
-        }
-    };
-
-    let decl = format!("let {names} = {values};");
-    extras.push(decl);
-    extras.join("\n")
-}
-
-/// Converts variable short form declarations to rust patterns for the select statement.
-/// This function does not perform any type inference so will not output types on variables.
-// Outputted names do not have mut specifiers.
-fn convert_short_variable_decl_as_pattern(
-    decl: &ShortVarDecl,
-    context: &mut Context,
-    settings: &mut Settings,
-) -> String {
-    let mut extras = vec![];
-    let names = decl.name.iter().map(transform_ident).collect::<Vec<_>>();
-    let value = convert_expr(&decl.values[0], context, settings).add_to(&mut extras);
-    let names = match names.as_slice() {
-        [name] => name.clone(),
-        names => {
-            let names = names.join(", ");
-            format!("({names})")
-        }
-    };
-
-    let decl = format!("{names} = {value}");
-    extras.push(decl);
-    extras.join("\n")
-}
-
 pub fn convert_stmt(stmt: &Statement, context: &mut Context, settings: &mut Settings) -> String {
     match stmt {
         Statement::Expr(expr) => convert_expr(&expr.expr, context, settings).typ,
@@ -127,12 +55,7 @@ pub fn convert_stmt(stmt: &Statement, context: &mut Context, settings: &mut Sett
         Statement::Range(range_stmt) => convert_range_stmt(range_stmt, context, settings),
         Statement::Empty(_) => "{}".to_string(),
         Statement::Branch(branch) => convert_branch_stmt(branch, settings),
-        Statement::Switch(SwitchStmt::Expr(expr_switch)) => {
-            convert_expr_switch_stmt(expr_switch, context, settings)
-        }
-        Statement::Switch(SwitchStmt::Type(type_switch)) => {
-            convert_type_switch_stmt(type_switch, context, settings)
-        }
+        Statement::Switch(switch) => convert_switch(switch, context, settings),
         Statement::Defer(defer_stmt) => {
             let call = convert_call(&defer_stmt.call, context, settings).typ;
             format!("let _defer = core::mem::DropGuard::new((), || {call});")
@@ -164,65 +87,6 @@ pub fn convert_stmt(stmt: &Statement, context: &mut Context, settings: &mut Sett
     }
 }
 
-fn transform_return_statement(
-    ret: &ReturnStmt,
-    context: &mut Context,
-    settings: &mut Settings,
-) -> String {
-    let mut extras = vec![];
-    match ret.ret.as_slice() {
-        [] => "return;".to_string(),
-        [expr] => {
-            let expr = convert_expr(expr, context, settings).add_to(&mut extras);
-            format!("return {expr};")
-        }
-        exprs => {
-            let exprs = exprs
-                .iter()
-                .map(|expr| convert_expr(expr, context, settings).add_to(&mut extras))
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!("return ({exprs});")
-        }
-    }
-}
-
-fn transform_select_statement(
-    select: &crate::ast::SelectStmt,
-    context: &mut Context,
-    settings: &mut Settings,
-) -> String {
-    let body = select
-        .body
-        .body
-        .iter()
-        .map(|clause| {
-            let context = &mut context.next_scope().unwrap();
-            assert_eq!(context.scope.borrow().kind, ScopeKind::CommClause);
-            let comm = if let Some(comm) = clause.comm.as_deref() {
-                match comm {
-                    // transform declarations to patterns
-                    Statement::ShortVarDecl(decl) => {
-                        convert_short_variable_decl_as_pattern(decl, context, settings)
-                    }
-                    _ => convert_stmt(comm, context, settings),
-                }
-            } else {
-                "else".to_string()
-            };
-            let handler = clause
-                .body
-                .iter()
-                .map(|stmt| convert_stmt(stmt, context, settings))
-                .collect::<Vec<_>>()
-                .join(";\n");
-            format!("{comm} => {{\n{handler}\n}}")
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    format!("select!{{\n{body}\n}}")
-}
-
 pub fn convert_block_stmt(
     block: &BlockStmt,
     context: &mut Context,
@@ -237,118 +101,11 @@ pub fn convert_block_stmt(
     format!("{{\n{statements}\n}}")
 }
 
-fn convert_if_stmt(if_stmt: &IfStmt, context: &mut Context, settings: &mut Settings) -> String {
-    let mut extras = vec![];
-    eprintln!("Scope kind entering if {:?}", context.scope.borrow().kind);
-    let context = &mut context.next_scope().unwrap();
-    assert_eq!(context.scope.borrow().kind, ScopeKind::If);
-    // We must process this now even though we insert it in the output later as the init statement may include sub scopes such as function literals that we must traverse in order.
-    let init = if let Some(init) = &if_stmt.init {
-        let init = convert_stmt(init, context, settings);
-        Some(init)
-    } else {
-        None
-    };
-    let cond = convert_expr(&if_stmt.cond, context, settings).add_to(&mut extras);
-    let body = convert_block_stmt(&if_stmt.body, &mut context.next_scope().unwrap(), settings);
-    let else_ = if let Some(else_) = &if_stmt.else_ {
-        let else_ = convert_stmt(else_, context, settings);
-        // The else statement is either an if statement or a block statement so the formatting will work the same in rust as it will for go with braces and we don't need to do anything special.
-        format!(" else {else_}")
-    } else {
-        String::new()
-    };
-
-    if let Some(init) = init {
-        // We must put the init statement and following if block in it's own scope as variables declared in go init statements are local to the scope of the if statement they are declared for, hence the extra surrounding braces.
-        format!("{{\n{init}\nif {cond} {body}{else_}\n}}")
-    } else {
-        format!("if {cond} {body}{else_}")
+fn convert_switch(switch: &SwitchStmt, context: &mut Context, settings: &mut Settings) -> String {
+    match switch {
+        SwitchStmt::Expr(expr_switch) => convert_expr_switch_stmt(expr_switch, context, settings),
+        SwitchStmt::Type(type_switch) => convert_type_switch_stmt(type_switch, context, settings),
     }
-}
-
-fn convert_for_stmt(for_stmt: &ForStmt, context: &mut Context, settings: &mut Settings) -> String {
-    let context = &mut context.next_scope().unwrap();
-    assert_eq!(context.scope.borrow().kind, ScopeKind::For);
-    let (loop_keyword, condition) = if let Some(cond) = &for_stmt.cond {
-        ("while", convert_stmt(cond, context, settings))
-    } else {
-        ("loop", String::new())
-    };
-
-    let mut body = convert_block_stmt(&for_stmt.body, context, settings);
-    if let Some(post) = &for_stmt.post {
-        let post = convert_stmt(post, context, settings);
-        // We run the post condition at the end of the body, it's not as clean but it does the same job
-        // TODO Check how this will work with break statements
-        body = format!("{{\n{body}\n{post}\n}}");
-    }
-
-    let loop_stmt = format!("{loop_keyword} {condition}{body}");
-
-    if let Some(init) = &for_stmt.init {
-        let init = convert_stmt(init, context, settings);
-        // We must put the init statement and following for block in it's own scope as variables declared in go init statements are local to the scope of the for statement they are declared for, hence the extra surrounding braces.
-        format!("{{\n{init}\n{loop_stmt}\n}}")
-    } else {
-        loop_stmt
-    }
-}
-
-fn convert_range_stmt(
-    range_stmt: &RangeStmt,
-    context: &mut Context,
-    settings: &mut Settings,
-) -> String {
-    let mut extras = vec![];
-    let expr = convert_expr(&range_stmt.expr, context, settings).add_to(&mut extras);
-    let expr = match infer_type_for_expression(&range_stmt.expr, context).0 {
-        GoType::Basic(BasicType::Int) => {
-            format!("0..{expr}")
-        }
-        _ => expr,
-    };
-    let context = &mut context.next_scope().unwrap();
-    assert_eq!(context.scope.borrow().kind, ScopeKind::Range);
-    let key = range_stmt
-        .key
-        .as_ref()
-        .map(|key| convert_expr(key, context, settings).add_to(&mut extras));
-
-    let val = range_stmt
-        .value
-        .as_ref()
-        .map(|val| convert_expr(val, context, settings).add_to(&mut extras));
-    let decl = match (key, val) {
-        (Some(key), Some(val)) => format!("({key}, {val})"),
-        (Some(var), None) | (None, Some(var)) => var,
-        (None, None) => "_".to_string(),
-    };
-
-    let body = convert_block_stmt(&range_stmt.body, context, settings);
-
-    // TODO We need to find a way to assign the variables outside of the loop scope if a simple "=" operator is used instead of ":=" for the range expression.
-    format!("for {decl} in {expr} {body}")
-}
-
-fn convert_branch_stmt(branch: &BranchStmt, settings: &mut Settings) -> String {
-    let label = branch
-        .ident
-        .as_ref()
-        .map(|label| format!(" '{}", transform_ident(label)))
-        .unwrap_or_default();
-    let control_flow = match &branch.key {
-        Keyword::Continue => "continue",
-        Keyword::Break => "break",
-        Keyword::Goto => {
-            eprint!("Warning: Cannot convert goto statements, inserting stub macro instead");
-            // Return early here due to macro invocation instead of normal control flow construct.
-            return format!("goto![{label}]");
-        }
-        other => panic!("Unexpected keyword {other:?} found in branch statement"),
-    };
-
-    format!("{control_flow}{label};")
 }
 
 fn convert_expr_switch_stmt(
@@ -491,5 +248,250 @@ fn convert_type_switch_stmt(
         format!("{{\n{init};\n{switch}\n}}")
     } else {
         switch
+    }
+}
+
+fn transform_select_statement(
+    select: &crate::ast::SelectStmt,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> String {
+    let body = select
+        .body
+        .body
+        .iter()
+        .map(|clause| {
+            let context = &mut context.next_scope().unwrap();
+            assert_eq!(context.scope.borrow().kind, ScopeKind::CommClause);
+            let comm = if let Some(comm) = clause.comm.as_deref() {
+                match comm {
+                    // transform declarations to patterns
+                    Statement::ShortVarDecl(decl) => {
+                        convert_short_variable_decl_as_pattern(decl, context, settings)
+                    }
+                    _ => convert_stmt(comm, context, settings),
+                }
+            } else {
+                "else".to_string()
+            };
+            let handler = clause
+                .body
+                .iter()
+                .map(|stmt| convert_stmt(stmt, context, settings))
+                .collect::<Vec<_>>()
+                .join(";\n");
+            format!("{comm} => {{\n{handler}\n}}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!("select!{{\n{body}\n}}")
+}
+
+/// Converts variable short form declarations to rust syntax.
+/// This currently only outputs variables declared as let mut such as:
+/// ```
+/// let mut variable=value;
+/// ```
+/// This means that all variables are treated as mutable.
+/// This function does not perform any type inference so will not output types on variables.
+/// Multi variable declarations are split into multiple single variable declarations in rust.
+///
+fn convert_short_variable_decl(
+    decl: &ShortVarDecl,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> String {
+    let mut extras = vec![];
+    let names = decl
+        .name
+        .iter()
+        .map(transform_ident)
+        .map(|name| format!("mut {name}"))
+        .collect::<Vec<_>>();
+    let values = decl
+        .values
+        .iter()
+        .map(|value| convert_expr(value, context, settings).add_to(&mut extras))
+        .collect::<Vec<_>>();
+
+    let names = match names.as_slice() {
+        [name] => name.clone(),
+        names => {
+            let names = names.join(", ");
+            format!("({names})")
+        }
+    };
+
+    let values = match values.as_slice() {
+        [value] => value.to_string(),
+        values => {
+            let values = values.join(", ");
+            format!("({values})")
+        }
+    };
+
+    let decl = format!("let {names} = {values};");
+    extras.push(decl);
+    extras.join("\n")
+}
+
+/// Converts variable short form declarations to rust patterns for the select statement.
+/// This function does not perform any type inference so will not output types on variables.
+// Outputted names do not have mut specifiers.
+fn convert_short_variable_decl_as_pattern(
+    decl: &ShortVarDecl,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> String {
+    let mut extras = vec![];
+    let names = decl.name.iter().map(transform_ident).collect::<Vec<_>>();
+    let value = convert_expr(&decl.values[0], context, settings).add_to(&mut extras);
+    let names = match names.as_slice() {
+        [name] => name.clone(),
+        names => {
+            let names = names.join(", ");
+            format!("({names})")
+        }
+    };
+
+    let decl = format!("{names} = {value}");
+    extras.push(decl);
+    extras.join("\n")
+}
+
+fn convert_range_stmt(
+    range_stmt: &RangeStmt,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> String {
+    let mut extras = vec![];
+    let expr = convert_expr(&range_stmt.expr, context, settings).add_to(&mut extras);
+    let expr = match infer_type_for_expression(&range_stmt.expr, context).0 {
+        GoType::Basic(BasicType::Int) => {
+            format!("0..{expr}")
+        }
+        _ => expr,
+    };
+    let context = &mut context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::Range);
+    let key = range_stmt
+        .key
+        .as_ref()
+        .map(|key| convert_expr(key, context, settings).add_to(&mut extras));
+
+    let val = range_stmt
+        .value
+        .as_ref()
+        .map(|val| convert_expr(val, context, settings).add_to(&mut extras));
+    let decl = match (key, val) {
+        (Some(key), Some(val)) => format!("({key}, {val})"),
+        (Some(var), None) | (None, Some(var)) => var,
+        (None, None) => "_".to_string(),
+    };
+
+    let body = convert_block_stmt(&range_stmt.body, context, settings);
+
+    // TODO We need to find a way to assign the variables outside of the loop scope if a simple "=" operator is used instead of ":=" for the range expression.
+    format!("for {decl} in {expr} {body}")
+}
+
+fn convert_for_stmt(for_stmt: &ForStmt, context: &mut Context, settings: &mut Settings) -> String {
+    let context = &mut context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::For);
+    let (loop_keyword, condition) = if let Some(cond) = &for_stmt.cond {
+        ("while", convert_stmt(cond, context, settings))
+    } else {
+        ("loop", String::new())
+    };
+
+    let mut body = convert_block_stmt(&for_stmt.body, context, settings);
+    if let Some(post) = &for_stmt.post {
+        let post = convert_stmt(post, context, settings);
+        // We run the post condition at the end of the body, it's not as clean but it does the same job
+        // TODO Check how this will work with break statements
+        body = format!("{{\n{body}\n{post}\n}}");
+    }
+
+    let loop_stmt = format!("{loop_keyword} {condition}{body}");
+
+    if let Some(init) = &for_stmt.init {
+        let init = convert_stmt(init, context, settings);
+        // We must put the init statement and following for block in it's own scope as variables declared in go init statements are local to the scope of the for statement they are declared for, hence the extra surrounding braces.
+        format!("{{\n{init}\n{loop_stmt}\n}}")
+    } else {
+        loop_stmt
+    }
+}
+
+fn convert_if_stmt(if_stmt: &IfStmt, context: &mut Context, settings: &mut Settings) -> String {
+    let mut extras = vec![];
+    eprintln!("Scope kind entering if {:?}", context.scope.borrow().kind);
+    let context = &mut context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::If);
+    // We must process this now even though we insert it in the output later as the init statement may include sub scopes such as function literals that we must traverse in order.
+    let init = if let Some(init) = &if_stmt.init {
+        let init = convert_stmt(init, context, settings);
+        Some(init)
+    } else {
+        None
+    };
+    let cond = convert_expr(&if_stmt.cond, context, settings).add_to(&mut extras);
+    let body = convert_block_stmt(&if_stmt.body, &mut context.next_scope().unwrap(), settings);
+    let else_ = if let Some(else_) = &if_stmt.else_ {
+        let else_ = convert_stmt(else_, context, settings);
+        // The else statement is either an if statement or a block statement so the formatting will work the same in rust as it will for go with braces and we don't need to do anything special.
+        format!(" else {else_}")
+    } else {
+        String::new()
+    };
+
+    if let Some(init) = init {
+        // We must put the init statement and following if block in it's own scope as variables declared in go init statements are local to the scope of the if statement they are declared for, hence the extra surrounding braces.
+        format!("{{\n{init}\nif {cond} {body}{else_}\n}}")
+    } else {
+        format!("if {cond} {body}{else_}")
+    }
+}
+
+fn convert_branch_stmt(branch: &BranchStmt, settings: &mut Settings) -> String {
+    let label = branch
+        .ident
+        .as_ref()
+        .map(|label| format!(" '{}", transform_ident(label)))
+        .unwrap_or_default();
+    let control_flow = match &branch.key {
+        Keyword::Continue => "continue",
+        Keyword::Break => "break",
+        Keyword::Goto => {
+            eprint!("Warning: Cannot convert goto statements, inserting stub macro instead");
+            // Return early here due to macro invocation instead of normal control flow construct.
+            return format!("goto![{label}]");
+        }
+        other => panic!("Unexpected keyword {other:?} found in branch statement"),
+    };
+
+    format!("{control_flow}{label};")
+}
+
+fn transform_return_statement(
+    ret: &ReturnStmt,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> String {
+    let mut extras = vec![];
+    match ret.ret.as_slice() {
+        [] => "return;".to_string(),
+        [expr] => {
+            let expr = convert_expr(expr, context, settings).add_to(&mut extras);
+            format!("return {expr};")
+        }
+        exprs => {
+            let exprs = exprs
+                .iter()
+                .map(|expr| convert_expr(expr, context, settings).add_to(&mut extras))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("return ({exprs});")
+        }
     }
 }

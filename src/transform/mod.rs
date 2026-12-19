@@ -124,24 +124,144 @@ fn convert_decl(
     }
 }
 
-/// Replaces names that are rust keywords with a safe replacement.
-pub fn transform_ident(ident: &Ident) -> String {
-    const KEYWORDS: &[&str] = &[
-        "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
-        "extern", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut",
-        "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "type",
-        "unsafe", "use", "where", "while", "abstract", "become", "box", "do", "final", "gen",
-        "macro", "override", "priv", "try", "typeof", "unsized", "virtual", "yield",
-    ];
-    let name = ident.as_str();
-    if KEYWORDS.contains(&name) {
-        format!("r#{name}")
+fn convert_function(func: &FuncDecl, context: &mut Context, settings: &mut Settings) -> String {
+    eprintln!("Transforming function {}", func.name.as_str());
+    let context = &mut context.next_scope().unwrap();
+    assert_eq!(context.scope.borrow().kind, ScopeKind::FunctionDecl);
+    let (signature, initialisation_code) = convert_function_signature(
+        &transform_ident(&func.name),
+        &func.recv,
+        &func.typ,
+        context,
+        settings,
+    );
+    let recv = &func.recv;
+
+    let func = if let Some(body) = &func.body {
+        let mut statements = convert_block_stmt(body, context, settings);
+        // We insert the initialisation code like variables that in go are declared in the function result at the top of the rust function body, after the opening brace.
+        statements.insert_str(1, initialisation_code.as_str());
+        // Note that `convert_block_stmt` wraps the block in braces so we don't need to wrap the body of the function in braces here
+        format!("{signature}{statements}")
     } else {
-        match name {
-            "_" => "__".to_string(),
-            name => name.to_string(),
+        // If there is no function body then the function must be declared externally so we do the best to do the same in rust.
+        format!("unsafe extern \"C\" {{{signature};}}")
+    };
+    if let Some(recv) = recv {
+        let recv_type = &recv[0].typ;
+        let recv_type = match recv_type {
+            Type::Name(_) => recv_type,
+            Type::Pointer(typ) => &*typ.typ,
+            _ => unreachable!(
+                "Reciever types can only be a defined type or pointer to a defined type"
+            ),
+        };
+        let recv_type = convert_unnamed_type(recv_type, context, settings).typ;
+        format!("impl {recv_type} {{\n{func}\n}}")
+    } else {
+        func
+    }
+}
+
+// Returns the rust function signature as the first argument and any code that needs to be inserted at the top of the function scope for the second argument, such as variable declarations from named_returns.
+pub fn convert_function_signature(
+    // This name must already have been transformed to be safe for rust
+    name: &str,
+    recv: &Option<Vec<ParameterSpec>>,
+    func: &FuncType,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> (String, String) {
+    let mut type_params = vec![];
+    let mut extras = vec![];
+    for arg in &func.typ_params {
+        let typ = convert_type_element(&arg.constraint, context, settings).add_to(&mut extras);
+        for name in &arg.name {
+            let name = transform_ident(name);
+            type_params.push(format!("{name}: {typ}"));
         }
     }
+
+    let type_params = if !type_params.is_empty() {
+        let types = type_params.join(", ");
+        format!("<{types}>")
+    } else {
+        String::new()
+    };
+
+    let mut params = vec![];
+    for param in &func.params {
+        let typ = convert_unnamed_type(&param.typ, context, settings).add_to(&mut extras);
+
+        match param.identifiers.as_slice() {
+            [] => {
+                // We convert variadic parameters into vectors for now
+                if param.variadic {
+                    params.push(format!("_: Vec<{typ}>"));
+                } else {
+                    params.push(format!("_: {typ}"));
+                }
+            }
+            [name] => {
+                let name = transform_ident(name);
+                // We convert variadic parameters into vectors for now
+                if param.variadic {
+                    params.push(format!("{name}: Vec<{typ}>"));
+                } else {
+                    params.push(format!("{name}: {typ}"));
+                }
+            }
+            names => {
+                for (index, name) in names.iter().enumerate() {
+                    let name = transform_ident(name);
+                    // We convert variadic parameters into vectors for now
+                    if param.variadic && index == names.len() - 1 {
+                        params.push(format!("{name}: Vec<{typ}>"));
+                    } else {
+                        params.push(format!("{name}: {typ}"));
+                    }
+                }
+            }
+        };
+    }
+    if let Some(recv) = recv {
+        let name = recv[0].identifiers.first().map(transform_ident);
+        match name {
+            None => params.insert(0, "&self".to_string()),
+            Some(name) => params.insert(0, format!("{name}:&mut Self")),
+        }
+    }
+    let params = params.join(", ");
+
+    let mut result = vec![];
+    let mut initialisation = vec![];
+    for res in &func.result {
+        let typ = convert_unnamed_type(&res.typ, context, settings).add_to(&mut extras);
+        // unnamed
+        if res.identifiers.is_empty() {
+            result.push(typ.clone());
+        } else {
+            for name in &res.identifiers {
+                let name = transform_ident(name);
+                result.push(typ.clone());
+                initialisation.push(format!("\nlet mut {name}: {typ} = Default::default();"));
+            }
+        }
+    }
+
+    let result = match result.as_slice() {
+        [] => String::new(),
+        [res] => format!("->{res}"),
+        res => {
+            let res = res.join(", ");
+            format!("->({res})")
+        }
+    };
+
+    (
+        format!("fn {name}{type_params}({params}){result}"),
+        initialisation.join(""),
+    )
 }
 
 fn convert_type_decl(
@@ -302,144 +422,24 @@ pub fn convert_variable_decl(
     extras.join("\n")
 }
 
-fn convert_function(func: &FuncDecl, context: &mut Context, settings: &mut Settings) -> String {
-    eprintln!("Transforming function {}", func.name.as_str());
-    let context = &mut context.next_scope().unwrap();
-    assert_eq!(context.scope.borrow().kind, ScopeKind::FunctionDecl);
-    let (signature, initialisation_code) = convert_function_signature(
-        &transform_ident(&func.name),
-        &func.recv,
-        &func.typ,
-        context,
-        settings,
-    );
-    let recv = &func.recv;
-
-    let func = if let Some(body) = &func.body {
-        let mut statements = convert_block_stmt(body, context, settings);
-        // We insert the initialisation code like variables that in go are declared in the function result at the top of the rust function body, after the opening brace.
-        statements.insert_str(1, initialisation_code.as_str());
-        // Note that `convert_block_stmt` wraps the block in braces so we don't need to wrap the body of the function in braces here
-        format!("{signature}{statements}")
+/// Replaces names that are rust keywords with a safe replacement.
+pub fn transform_ident(ident: &Ident) -> String {
+    const KEYWORDS: &[&str] = &[
+        "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
+        "extern", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut",
+        "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "type",
+        "unsafe", "use", "where", "while", "abstract", "become", "box", "do", "final", "gen",
+        "macro", "override", "priv", "try", "typeof", "unsized", "virtual", "yield",
+    ];
+    let name = ident.as_str();
+    if KEYWORDS.contains(&name) {
+        format!("r#{name}")
     } else {
-        // If there is no function body then the function must be declared externally so we do the best to do the same in rust.
-        format!("unsafe extern \"C\" {{{signature};}}")
-    };
-    if let Some(recv) = recv {
-        let recv_type = &recv[0].typ;
-        let recv_type = match recv_type {
-            Type::Name(_) => recv_type,
-            Type::Pointer(typ) => &*typ.typ,
-            _ => unreachable!(
-                "Reciever types can only be a defined type or pointer to a defined type"
-            ),
-        };
-        let recv_type = convert_unnamed_type(recv_type, context, settings).typ;
-        format!("impl {recv_type} {{\n{func}\n}}")
-    } else {
-        func
-    }
-}
-
-// Returns the rust function signature as the first argument and any code that needs to be inserted at the top of the function scope for the second argument, such as variable declarations from named_returns.
-pub fn convert_function_signature(
-    // This name must already have been transformed to be safe for rust
-    name: &str,
-    recv: &Option<Vec<ParameterSpec>>,
-    func: &FuncType,
-    context: &mut Context,
-    settings: &mut Settings,
-) -> (String, String) {
-    let mut type_params = vec![];
-    let mut extras = vec![];
-    for arg in &func.typ_params {
-        let typ = convert_type_element(&arg.constraint, context, settings).add_to(&mut extras);
-        for name in &arg.name {
-            let name = transform_ident(name);
-            type_params.push(format!("{name}: {typ}"));
-        }
-    }
-
-    let type_params = if !type_params.is_empty() {
-        let types = type_params.join(", ");
-        format!("<{types}>")
-    } else {
-        String::new()
-    };
-
-    let mut params = vec![];
-    for param in &func.params {
-        let typ = convert_unnamed_type(&param.typ, context, settings).add_to(&mut extras);
-
-        match param.identifiers.as_slice() {
-            [] => {
-                // We convert variadic parameters into vectors for now
-                if param.variadic {
-                    params.push(format!("_: Vec<{typ}>"));
-                } else {
-                    params.push(format!("_: {typ}"));
-                }
-            }
-            [name] => {
-                let name = transform_ident(name);
-                // We convert variadic parameters into vectors for now
-                if param.variadic {
-                    params.push(format!("{name}: Vec<{typ}>"));
-                } else {
-                    params.push(format!("{name}: {typ}"));
-                }
-            }
-            names => {
-                for (index, name) in names.iter().enumerate() {
-                    let name = transform_ident(name);
-                    // We convert variadic parameters into vectors for now
-                    if param.variadic && index == names.len() - 1 {
-                        params.push(format!("{name}: Vec<{typ}>"));
-                    } else {
-                        params.push(format!("{name}: {typ}"));
-                    }
-                }
-            }
-        };
-    }
-    if let Some(recv) = recv {
-        let name = recv[0].identifiers.first().map(transform_ident);
         match name {
-            None => params.insert(0, "&self".to_string()),
-            Some(name) => params.insert(0, format!("{name}:&mut Self")),
+            "_" => "__".to_string(),
+            name => name.to_string(),
         }
     }
-    let params = params.join(", ");
-
-    let mut result = vec![];
-    let mut initialisation = vec![];
-    for res in &func.result {
-        let typ = convert_unnamed_type(&res.typ, context, settings).add_to(&mut extras);
-        // unnamed
-        if res.identifiers.is_empty() {
-            result.push(typ.clone());
-        } else {
-            for name in &res.identifiers {
-                let name = transform_ident(name);
-                result.push(typ.clone());
-                initialisation.push(format!("\nlet mut {name}: {typ} = Default::default();"));
-            }
-        }
-    }
-
-    let result = match result.as_slice() {
-        [] => String::new(),
-        [res] => format!("->{res}"),
-        res => {
-            let res = res.join(", ");
-            format!("->({res})")
-        }
-    };
-
-    (
-        format!("fn {name}{type_params}({params}){result}"),
-        initialisation.join(""),
-    )
 }
 
 #[cfg(test)]
