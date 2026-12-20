@@ -52,13 +52,19 @@ pub fn convert_named_type(
     context: &mut Context,
     settings: &mut Settings,
 ) -> Vec<String> {
+    let pub_decl = if name.chars().next().unwrap().is_uppercase() {
+        "pub "
+    } else {
+        ""
+    };
+
     match typ {
         Type::Name(t_name) => {
             let typ = convert_name(t_name);
             if alias {
-                vec![format!("type {name} = {typ};")]
+                vec![format!("{pub_decl}type {name} = {typ};")]
             } else {
-                vec![format!("struct {name}({typ});")]
+                vec![format!("{pub_decl}struct {name}({typ});")]
             }
         }
         Type::Instantiated(InstantiatedType {
@@ -77,34 +83,34 @@ pub fn convert_named_type(
             } else {
                 typ.clone()
             };
-            let typ = format!("type {name} = {typ};");
+            let typ = format!("{pub_decl}type {name} = {typ};");
             extras.push(typ);
             extras
         }
-        Type::Struct(struct_t) => convert_struct(name, struct_t, context, settings),
+        Type::Struct(struct_t) => convert_struct(name, struct_t, context, settings, pub_decl),
         Type::Pointer(ptr) => {
             // We handle this separately so we can add in lifetime anotations.
             let WithExtraTypeDecls { typ, mut extras } =
                 convert_unnamed_type(&ptr.typ, context, settings);
-            extras.push(format!("type {name}<'a> = &'a {typ};"));
+            extras.push(format!("{pub_decl}type {name}<'a> = &'a {typ};"));
             extras
         }
         Type::Slice(slice) => {
             // We handle this separately so we can add in lifetime anotations, same as above.
             let WithExtraTypeDecls { typ, mut extras } =
                 convert_unnamed_type(&slice.typ, context, settings);
-            extras.push(format!("type {name}<'a> = &'a [{typ}];"));
+            extras.push(format!("{pub_decl}type {name}<'a> = &'a [{typ}];"));
             extras
         }
         Type::Interface(interface_type) => {
-            convert_interface(name, interface_type, context, settings)
+            convert_interface(name, interface_type, context, settings, pub_decl)
         }
         other => {
             // There is nothing special about the remaining types so we can use normal rust type declaration syntax for them and not provide lifetime anotations.
             // TODO Investigate making these not just type aliases.
             let WithExtraTypeDecls { typ, mut extras } =
                 convert_unnamed_type(other, context, settings);
-            extras.push(format!("type {name} = {typ};"));
+            extras.push(format!("{pub_decl}type {name} = {typ};"));
             extras
         }
     }
@@ -116,6 +122,7 @@ fn convert_interface(
     interface_type: &InterfaceType,
     context: &mut Context,
     settings: &mut Settings,
+    pub_decl: &str,
 ) -> Vec<String> {
     let type_elements = interface_type
         .elements
@@ -172,7 +179,7 @@ fn convert_interface(
         })
         .collect::<Vec<_>>()
         .join("\n");
-    let typ = format!("trait {name}{requirements} {{\n{methods}\n}}");
+    let typ = format!("{pub_decl}trait {name}{requirements} {{\n{methods}\n}}");
     extras.push(typ);
     extras
 }
@@ -226,7 +233,7 @@ pub fn convert_unnamed_type(
         }
         Type::Struct(struct_t) => {
             let name = generate_type_name(AnonymousType::Struct(struct_t), settings);
-            let extras = convert_struct(&name, struct_t, context, settings);
+            let extras = convert_struct(&name, struct_t, context, settings, "pub ");
             WithExtraTypeDecls { extras, typ: name }
         }
         Type::Slice(SliceType { typ }) => {
@@ -266,7 +273,7 @@ pub fn convert_unnamed_type(
         }
         Type::Interface(interface_type) => {
             let name = generate_type_name(AnonymousType::Interface(interface_type), settings);
-            let extras = convert_interface(&name, interface_type, context, settings);
+            let extras = convert_interface(&name, interface_type, context, settings, "pub ");
             let typ = format!("impl {name}");
             WithExtraTypeDecls { typ, extras }
         }
@@ -387,9 +394,10 @@ pub fn convert_struct(
     typ: &StructType,
     context: &mut Context,
     settings: &mut Settings,
+    pub_decl: &str,
 ) -> Vec<String> {
     let mut decls = vec![];
-    let header = format!("struct {name}");
+    let header = format!("{pub_decl}struct {name}");
     let mut fields = vec![];
     for field in &typ.fields {
         match &field.field {

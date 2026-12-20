@@ -250,7 +250,7 @@ fn convert_composite_literal(
         Type::Slice(slice) => convert_slice_literal(slice, &lit.val, context, settings),
         Type::Struct(struct_type) => {
             let name = generate_type_name(AnonymousType::Struct(struct_type), settings);
-            let mut extras = convert_struct(&name, struct_type, context, settings);
+            let mut extras = convert_struct(&name, struct_type, context, settings, "pub ");
             let struct_literal =
                 convert_struct_literal(&name, &lit.val, context, settings).add_to(&mut extras);
             WithExtraTypeDecls {

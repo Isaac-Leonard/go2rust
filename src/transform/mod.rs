@@ -160,15 +160,21 @@ fn convert_function(func: &FuncDecl, context: &mut Context, settings: &mut Setti
     );
     let recv = &func.recv;
 
+    let pub_decl = if func.name.as_str().chars().next().unwrap().is_uppercase() {
+        "pub "
+    } else {
+        ""
+    };
+
     let func = if let Some(body) = &func.body {
         let mut statements = convert_block_stmt(body, context, settings);
         // We insert the initialisation code like variables that in go are declared in the function result at the top of the rust function body, after the opening brace.
         statements.insert_str(1, initialisation_code.as_str());
         // Note that `convert_block_stmt` wraps the block in braces so we don't need to wrap the body of the function in braces here
-        format!("{signature}{statements}")
+        format!("{pub_decl}{signature}{statements}")
     } else {
         // If there is no function body then the function must be declared externally so we do the best to do the same in rust.
-        format!("unsafe extern \"C\" {{{signature};}}")
+        format!("unsafe extern \"C\" {{{pub_decl}{signature};}}")
     };
     if let Some(recv) = recv {
         let recv_type = &recv[0].typ;
@@ -331,9 +337,19 @@ pub fn convert_const_decl(
             return const_decl
                 .specs
                 .iter()
-                .flat_map(|spec| spec.name.iter().map(transform_ident))
+                .flat_map(|spec| {
+                    spec.name.iter().map(|name| {
+                        let pub_decl = if name.as_str().chars().next().unwrap().is_uppercase() {
+                            "pub "
+                        } else {
+                            ""
+                        };
+                        let name = transform_ident(name);
+                        (pub_decl, name)
+                    })
+                })
                 .enumerate()
-                .map(|(value, name)| format!("const {name}{typ} = {value};"))
+                .map(|(value, (pub_decl, name))| format!("{pub_decl}const {name}{typ} = {value};"))
                 .collect::<Vec<_>>()
                 .join("\n");
         }
@@ -354,9 +370,21 @@ pub fn convert_const_decl(
             return const_decl
                 .specs
                 .iter()
-                .flat_map(|spec| spec.name.iter().map(transform_ident))
+                .flat_map(|spec| {
+                    spec.name.iter().map(|name| {
+                        let pub_decl = if name.as_str().chars().next().unwrap().is_uppercase() {
+                            "pub "
+                        } else {
+                            ""
+                        };
+                        let name = transform_ident(name);
+                        (pub_decl, name)
+                    })
+                })
                 .enumerate()
-                .map(|(value, name)| format!("const {name}{typ} = {func}({value});"))
+                .map(|(value, (pub_decl, name))| {
+                    format!("{pub_decl}const {name}{typ} = {func}({value});")
+                })
                 .collect::<Vec<_>>()
                 .join("\n");
         }
@@ -382,9 +410,14 @@ pub fn convert_const_decl(
             }
         };
         for (name, value) in spec.name.iter().zip(spec.values.iter()) {
+            let pub_decl = if name.as_str().chars().next().unwrap().is_uppercase() {
+                "pub "
+            } else {
+                ""
+            };
             let name = transform_ident(name);
             let value = convert_expr(value, context, settings).add_to(&mut extras);
-            declarations.push(format!("const {name}{typ} = {value};"))
+            declarations.push(format!("{pub_decl}const {name}{typ} = {value};"))
         }
     }
     extras.extend(declarations);
@@ -419,9 +452,14 @@ pub fn convert_variable_decl(
         let typ = format!(": {typ}");
         if spec.values.is_empty() {
             for name in &spec.name {
+                let pub_decl = if name.as_str().chars().next().unwrap().is_uppercase() {
+                    "pub "
+                } else {
+                    ""
+                };
                 let name = transform_ident(name);
                 let rust_decl = if global {
-                    format!("static mut {name}{typ} = Default::default();")
+                    format!("{pub_decl}static mut {name}{typ} = Default::default();")
                 } else {
                     format!("let mut {name}{typ} = Default::default();")
                 };
@@ -429,10 +467,15 @@ pub fn convert_variable_decl(
             }
         } else {
             for (name, value) in spec.name.iter().zip(spec.values.iter()) {
+                let pub_decl = if name.as_str().chars().next().unwrap().is_uppercase() {
+                    "pub "
+                } else {
+                    ""
+                };
                 let name = transform_ident(name);
                 let value = convert_expr(value, context, settings).add_to(&mut extras);
                 let rust_decl = if global {
-                    format!("static mut {name}{typ} = {value};")
+                    format!("{pub_decl}static mut {name}{typ} = {value};")
                 } else {
                     format!("let mut {name}{typ} = {value};")
                 };
@@ -1115,24 +1158,48 @@ mod tests {
     #[test]
     fn transform_const_single_with_type() {
         assert_transformation(
+            "package main;\nconst pi float64=3.1415",
+            "const pi: float64 = 3.1415;",
+        );
+    }
+
+    #[test]
+    fn transform_public_const_single_with_type() {
+        assert_transformation(
             "package main;\nconst PI float64=3.1415",
-            "const PI: float64 = 3.1415;",
+            "pub const PI: float64 = 3.1415;",
         );
     }
 
     #[test]
     fn transform_const_two_with_type() {
         assert_transformation(
-            "package main;\nconst ( PI float64=3.1415\ntau float64 = 6.2832 )",
-            "const PI: float64 = 3.1415;\nconst tau: float64 = 6.2832;",
+            "package main;\nconst ( pi float64=3.1415\ntau float64 = 6.2832 )",
+            "const pi: float64 = 3.1415;\nconst tau: float64 = 6.2832;",
         );
     }
 
     #[test]
     fn transform_const_two_without_one_type() {
         assert_transformation(
+            "package main;\nconst ( pi float64=3.1415\ntau = 6.2832 )",
+            "const pi: float64 = 3.1415;\nconst tau: float = 6.2832;",
+        );
+    }
+
+    #[test]
+    fn transform_public_const_two_without_one_type() {
+        assert_transformation(
+            "package main;\nconst ( PI float64=3.1415\nTAU = 6.2832 )",
+            "pub const PI: float64 = 3.1415;\npub const TAU: float = 6.2832;",
+        );
+    }
+
+    #[test]
+    fn transform_mixed_public_const_two_without_one_type() {
+        assert_transformation(
             "package main;\nconst ( PI float64=3.1415\ntau = 6.2832 )",
-            "const PI: float64 = 3.1415;\nconst tau: float = 6.2832;",
+            "pub const PI: float64 = 3.1415;\nconst tau: float = 6.2832;",
         );
     }
 
@@ -1155,16 +1222,32 @@ mod tests {
     #[test]
     fn transform_var_decl_single_with_type() {
         assert_transformation(
+            "package main;\nvar pi float64=3.1415",
+            "static mut pi: float64 = 3.1415;",
+        );
+    }
+
+    #[test]
+    fn transform_public_var_decl_single_with_type() {
+        assert_transformation(
             "package main;\nvar PI float64=3.1415",
-            "static mut PI: float64 = 3.1415;",
+            "pub static mut PI: float64 = 3.1415;",
         );
     }
 
     #[test]
     fn transform_var_decl_single_without_type() {
         assert_transformation(
+            "package main;\nvar pi =3.1415",
+            "static mut pi: float = 3.1415;",
+        );
+    }
+
+    #[test]
+    fn transform_public_var_decl_single_without_type() {
+        assert_transformation(
             "package main;\nvar PI =3.1415",
-            "static mut PI: float = 3.1415;",
+            "pub static mut PI: float = 3.1415;",
         );
     }
 
@@ -1402,7 +1485,7 @@ mod tests {
     fn transform_type_decl_with_anonymus_struct() {
         assert_transformation(
             "package main;\ntype test struct{first struct{}}",
-            "struct AnonymousStruct1{\n\n}\nstruct test{\nfirst: AnonymousStruct1,\n}",
+            "pub struct AnonymousStruct1{\n\n}\nstruct test{\nfirst: AnonymousStruct1,\n}",
         );
     }
 
