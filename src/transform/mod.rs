@@ -56,6 +56,29 @@ pub fn convert_package(
     settings: &mut Settings,
 ) -> Result<(), String> {
     assert_eq!(context.scope.borrow().kind, ScopeKind::File);
+    let files = package.files.iter().map(|p| {
+        p.path
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .trim_suffix(".go")
+            .to_string()
+    });
+    let mods = files
+        .clone()
+        .map(|module| format!("mod {module};"))
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    let uses = files
+        .map(|module| format!("pub use {module}::*;"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mod_file = format!("{mods}\n{uses}");
+    let mod_path = path.join("mod.rs");
+    println!("Writing file {}", mod_path.to_string_lossy());
+
+    std::fs::write(mod_path, mod_file).unwrap();
     for file in package.files {
         let mut go_path = file.path.clone();
         go_path.set_extension("rs");
