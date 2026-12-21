@@ -1,6 +1,7 @@
 pub mod ast;
 pub mod cli;
 pub mod global_data;
+pub mod go_mod;
 pub mod hooks;
 pub mod package;
 pub mod transform;
