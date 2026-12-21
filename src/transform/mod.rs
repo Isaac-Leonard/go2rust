@@ -157,6 +157,7 @@ fn convert_function(func: &FuncDecl, context: &mut Context, settings: &mut Setti
         &func.typ,
         context,
         settings,
+        false,
     );
     let recv = &func.recv;
 
@@ -185,7 +186,7 @@ fn convert_function(func: &FuncDecl, context: &mut Context, settings: &mut Setti
                 "Reciever types can only be a defined type or pointer to a defined type"
             ),
         };
-        let recv_type = convert_unnamed_type(recv_type, context, settings).typ;
+        let recv_type = convert_unnamed_type(recv_type, context, settings, false).typ;
         format!("impl {recv_type} {{\n{func}\n}}")
     } else {
         func
@@ -200,11 +201,13 @@ pub fn convert_function_signature(
     func: &FuncType,
     context: &mut Context,
     settings: &mut Settings,
+    infered: bool,
 ) -> (String, String) {
     let mut type_params = vec![];
     let mut extras = vec![];
     for arg in &func.typ_params {
-        let typ = convert_type_element(&arg.constraint, context, settings).add_to(&mut extras);
+        let typ =
+            convert_type_element(&arg.constraint, context, settings, infered).add_to(&mut extras);
         for name in &arg.name {
             let name = transform_ident(name);
             type_params.push(format!("{name}: {typ}"));
@@ -220,7 +223,7 @@ pub fn convert_function_signature(
 
     let mut params = vec![];
     for param in &func.params {
-        let typ = convert_unnamed_type(&param.typ, context, settings).add_to(&mut extras);
+        let typ = convert_unnamed_type(&param.typ, context, settings, infered).add_to(&mut extras);
 
         match param.identifiers.as_slice() {
             [] => {
@@ -265,7 +268,7 @@ pub fn convert_function_signature(
     let mut result = vec![];
     let mut initialisation = vec![];
     for res in &func.result {
-        let typ = convert_unnamed_type(&res.typ, context, settings).add_to(&mut extras);
+        let typ = convert_unnamed_type(&res.typ, context, settings, infered).add_to(&mut extras);
         // unnamed
         if res.identifiers.is_empty() {
             result.push(typ.clone());
@@ -332,7 +335,7 @@ pub fn convert_const_decl(
                     name: "int".to_string(),
                 }))
             });
-            let typ = convert_unnamed_type(&typ, context, settings).add_to(&mut extras);
+            let typ = convert_unnamed_type(&typ, context, settings, false).add_to(&mut extras);
             let typ = format!(": {typ}");
             return const_decl
                 .specs
@@ -392,7 +395,7 @@ pub fn convert_const_decl(
 
     for spec in &const_decl.specs {
         let typ = if let Some(typ) = &spec.typ {
-            let typ = convert_unnamed_type(typ, context, settings).add_to(&mut extras);
+            let typ = convert_unnamed_type(typ, context, settings, false).add_to(&mut extras);
             if typ == "String" {
                 format!(": &str")
             } else {
@@ -444,7 +447,7 @@ pub fn convert_variable_decl(
     let mut declarations = vec![];
     for spec in &var_decl.specs {
         let typ = if let Some(typ) = &spec.typ {
-            convert_unnamed_type(typ, context, settings).add_to(&mut extras)
+            convert_unnamed_type(typ, context, settings, false).add_to(&mut extras)
         } else {
             let (typ, mut context) = context.get_variable_or_unknown(spec.name[0].as_str());
             convert_go_type(typ, &mut context, settings).add_to(&mut extras)

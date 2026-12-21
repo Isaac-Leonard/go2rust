@@ -1,0 +1,9 @@
+pub struct AnonymousStruct1{
+operations: Box<dyn Fn(&mut File)>,
+}
+pub struct AnonymousStruct2{
+operations: Box<dyn Fn(&mut File)>,
+}
+static mut modifyEmptyFilesTests: AnonymousStruct1 = AnonymousStruct2 {
+
+};

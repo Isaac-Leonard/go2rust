@@ -633,4 +633,13 @@ mod test {
         assert_eq!(switch_scope.sub_scopes[1].borrow().variables.len(), 1);
         assert_eq!(switch_scope.sub_scopes[1].borrow().sub_scopes.len(), 0);
     }
+
+    fn file_with_var_decl_with_anon_struct_type() {
+        let scope = get_scope_for(
+            "package test\nvar modifyEmptyFilesTests = struct {operations func(f *File)}{}",
+        );
+        let file_scope = get_and_assert_file_scope(&scope);
+        assert_eq!(file_scope.sub_scopes.len(), 1);
+        let func_type_scope = file_scope.sub_scopes[0].borrow();
+    }
 }

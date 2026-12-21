@@ -1,0 +1,3 @@
+This ensures that we don't traverse scopes incorrectly when transforming infered function types.
+It is not perfect and we need to figure out how to keep anonymus structs with the same shape have the same name and more importantly, the same definition have the same name.
+The infered type for the variable declaration should have the same name as the actual struct but currently this is broken.
