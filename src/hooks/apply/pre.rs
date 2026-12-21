@@ -302,9 +302,7 @@ fn apply_for_expression(expr: &mut Expression, context: &mut Context, hooks: &Ho
         Expression::Paren(paren) => apply_for_expression(paren.expr.as_mut(), context, hooks),
         Expression::TypeAssert(type_assertion) => {
             apply_for_expression(type_assertion.left.as_mut(), context, hooks);
-            if let Some(right) = type_assertion.right.as_deref_mut() {
-                apply_for_type(right, context, hooks);
-            }
+            apply_for_type(&mut type_assertion.right, context, hooks);
         }
         Expression::CompositeLit(composite_lit) => {
             apply_for_type(&mut composite_lit.typ, context, hooks);

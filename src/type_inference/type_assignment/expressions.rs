@@ -39,9 +39,7 @@ pub fn infer_types_in_expression(expr: &Expression, context: &mut Context) {
         }
         Expression::TypeAssert(type_assertion) => {
             infer_types_in_expression(&type_assertion.left, context);
-            if let Some(typ) = type_assertion.right.as_deref() {
-                infer_types_in_type(typ, context);
-            };
+            infer_types_in_type(&type_assertion.right, context);
         }
         Expression::CompositeLit(composite_lit) => {
             infer_types_in_type(&composite_lit.typ, context);

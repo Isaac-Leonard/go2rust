@@ -123,14 +123,14 @@ impl From<gosyn::ast::Selector> for Selector {
 #[derive(Debug, Clone)]
 pub struct TypeAssertion {
     pub left: Box<Expression>,
-    pub right: Option<Box<Type>>, // None for x.(type)
+    pub right: Type,
 }
 
 impl From<gosyn::ast::TypeAssertion> for TypeAssertion {
     fn from(value: gosyn::ast::TypeAssertion) -> Self {
         Self {
             left: value.left.into(),
-            right: value.right.map(Into::into),
+            right: value.right.into(),
         }
     }
 }

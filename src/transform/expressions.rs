@@ -91,8 +91,7 @@ pub fn convert_expr(
             let mut extras = vec![];
             let exp = convert_expr(&type_assertion.left, context, settings).add_to(&mut extras);
             let typ =
-                convert_unnamed_type(type_assertion.right.as_ref().unwrap(), context, settings)
-                    .add_to(&mut extras);
+                convert_unnamed_type(&type_assertion.right, context, settings).add_to(&mut extras);
             let type_assertion = format!("{exp}.as_type::<{typ}>()");
             WithExtraTypeDecls {
                 extras,

@@ -83,7 +83,7 @@ fn infer_types_for_spec<S: Spec + Debug>(spec: &S, context: &mut Context) {
             Expression::TypeAssert(type_assertion) => {
                 context.set_local_variable(
                     spec.names()[0].as_str(),
-                    type_assertion.right.as_deref().unwrap().clone().into(),
+                    type_assertion.right.clone().into(),
                 );
                 context.set_local_variable(spec.names()[1].as_str(), GoType::bool());
             }

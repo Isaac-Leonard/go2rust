@@ -52,9 +52,7 @@ pub fn find_idents_in_expression(exp: &Expression, scope: &mut Scope) {
         }
         Expression::TypeAssert(type_assertion) => {
             find_idents_in_expression(&type_assertion.left, scope);
-            if let Some(right) = &type_assertion.right {
-                find_scopes_in_type(right, scope);
-            }
+            find_scopes_in_type(&type_assertion.right, scope);
         }
         Expression::CompositeLit(composite_lit) => {
             find_scopes_in_type(&composite_lit.typ, scope);
