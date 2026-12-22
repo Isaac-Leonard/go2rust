@@ -96,7 +96,6 @@ pub fn convert_expr(
             }
         }
         // This variant will be removed in future
-        Expression::List(_expressions) => todo!(),
         Expression::Type(typ) => convert_unnamed_type(typ, context, settings, false),
     }
 }

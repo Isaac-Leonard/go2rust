@@ -73,7 +73,6 @@ pub fn infer_type_for_expression(expr: &Expression, context: &Context) -> (GoTyp
             (GoType::Declared(composite_lit.typ.clone()), context.clone())
         }
 
-        Expression::List(expressions) => todo!(),
         Expression::Operation(op) => infer_type_for_operation(op, context),
         Expression::Type(typ) => (GoType::Type(typ.clone()), context.clone()),
     }

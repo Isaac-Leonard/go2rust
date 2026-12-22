@@ -18,11 +18,6 @@ pub fn find_idents_in_expression(exp: &Expression, scope: &mut Scope) {
                 find_idents_in_expression(right, scope);
             }
         }
-        Expression::List(list) => {
-            for exp in list {
-                find_idents_in_expression(exp, scope);
-            }
-        }
         Expression::Call(call) => find_idents_in_call(call, scope),
         Expression::IndexList(index_list) => {
             find_idents_in_expression(&index_list.left, scope);

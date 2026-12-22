@@ -45,11 +45,6 @@ pub fn infer_types_in_expression(expr: &Expression, context: &mut Context) {
             infer_types_in_type(&composite_lit.typ, context);
             infer_types_in_literal_value(&composite_lit.val, context);
         }
-        Expression::List(expressions) => {
-            for exp in expressions {
-                infer_types_in_expression(exp, context)
-            }
-        }
         Expression::Operation(operation) => {
             infer_types_in_expression(&operation.x, context);
             if let Some(y) = operation.y.as_deref() {

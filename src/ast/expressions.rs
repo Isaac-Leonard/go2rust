@@ -268,7 +268,6 @@ pub enum Expression {
     Paren(ParenExpression),
     TypeAssert(TypeAssertion),
     CompositeLit(CompositeLit),
-    List(Vec<Expression>),
     Operation(Operation),
     Type(Type),
 }
@@ -293,7 +292,6 @@ impl From<gosyn::ast::Expression> for Expression {
             gosyn::ast::Expression::CompositeLit(composite_lit) => {
                 Self::CompositeLit(composite_lit.into())
             }
-            gosyn::ast::Expression::List(expressions) => Self::List(expressions.map_into()),
             gosyn::ast::Expression::Operation(operation) => Self::Operation(operation.into()),
             gosyn::ast::Expression::Type(type_) => Self::Type(type_.into()),
         }

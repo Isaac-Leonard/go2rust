@@ -5,4 +5,4 @@ edition = "2024"
 
 [dependencies]
 clap = { version = "4.6.9", features = ["derive"] }
-gosyn = {"git"="https://github.com/Isaac-leonard/gosyn", rev = "28644a0a498c55ff3dbc67aea0d80610ed4cfc5c"}
+gosyn = {"git"="https://github.com/Isaac-leonard/gosyn", rev = "13809d8a97103bb778536fd6506e9fafbd2eac44"}
