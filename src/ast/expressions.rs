@@ -237,19 +237,6 @@ impl From<gosyn::ast::Ellipsis> for Ellipsis {
 }
 
 #[derive(Debug, Clone)]
-pub struct RangeExpr {
-    pub right: Box<Expression>,
-}
-
-impl From<gosyn::ast::RangeExpr> for RangeExpr {
-    fn from(value: gosyn::ast::RangeExpr) -> Self {
-        Self {
-            right: value.right.into(),
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
 pub struct Operation {
     pub op: Operator,
     pub x: Box<Expression>,
@@ -277,7 +264,6 @@ pub enum Expression {
     Ellipsis(Ellipsis),
     Selector(Selector),
     BasicLit(BasicLit),
-    Range(RangeExpr),
     Star(StarExpression),
     Paren(ParenExpression),
     TypeAssert(TypeAssertion),
@@ -299,7 +285,6 @@ impl From<gosyn::ast::Expression> for Expression {
             gosyn::ast::Expression::Ellipsis(ellipsis) => Self::Ellipsis(ellipsis.into()),
             gosyn::ast::Expression::Selector(selector) => Self::Selector(selector.into()),
             gosyn::ast::Expression::BasicLit(basic_lit) => Self::BasicLit(basic_lit.into()),
-            gosyn::ast::Expression::Range(range_expr) => Self::Range(range_expr.into()),
             gosyn::ast::Expression::Star(star_expression) => Self::Star(star_expression.into()),
             gosyn::ast::Expression::Paren(paren_expression) => Self::Paren(paren_expression.into()),
             gosyn::ast::Expression::TypeAssert(type_assertion) => {

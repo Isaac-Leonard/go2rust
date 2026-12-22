@@ -43,7 +43,6 @@ pub fn find_idents_in_expression(exp: &Expression, scope: &mut Scope) {
             }
         }
         Expression::Selector(selector) => find_idents_in_expression(&selector.x, scope),
-        Expression::Range(range_expr) => find_idents_in_expression(&range_expr.right, scope),
         Expression::Star(star_expression) => {
             find_idents_in_expression(&star_expression.right, scope)
         }

@@ -65,9 +65,6 @@ pub fn infer_type_for_expression(expr: &Expression, context: &Context) -> (GoTyp
             LitKind::Imag => (GoType::Basic(BasicType::Imag), context.clone()),
             LitKind::Char => (GoType::Basic(BasicType::Char), context.clone()),
         },
-        Expression::Range(range_expr) => unreachable!(
-            "Rang expressions should be captured in range statements and should not exist at this point in the program, got: {range_expr:?}"
-        ),
         Expression::Paren(expr) => infer_type_for_expression(&expr.expr, context),
         Expression::TypeAssert(type_assertion) => {
             (type_assertion.right.clone().into(), context.clone())

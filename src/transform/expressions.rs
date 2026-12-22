@@ -84,9 +84,6 @@ pub fn convert_expr(
             }
         }
         // I don't believe these can appear anywhere but in for loops which are handled separately leaving this variant as unused.
-        Expression::Range(range_expr) => {
-            unreachable!["Invalid assumption made about range expressions, got: {range_expr:?}."]
-        }
         Expression::TypeAssert(type_assertion) => {
             let mut extras = vec![];
             let exp = convert_expr(&type_assertion.left, context, settings).add_to(&mut extras);

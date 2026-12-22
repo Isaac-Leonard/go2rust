@@ -57,7 +57,7 @@ pub fn infer_types_in_expression(expr: &Expression, context: &mut Context) {
             }
         }
         Expression::Type(typ) => infer_types_in_type(typ, context),
-        Expression::BasicLit(_) | Expression::Ident(_) | Expression::Range(_) => {}
+        Expression::BasicLit(_) | Expression::Ident(_) => {}
     }
 }
 

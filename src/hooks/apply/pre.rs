@@ -293,9 +293,6 @@ fn apply_for_expression(expr: &mut Expression, context: &mut Context, hooks: &Ho
             }
         }
         Expression::Selector(selector) => apply_for_expression(selector.x.as_mut(), context, hooks),
-        Expression::Range(range_expr) => {
-            apply_for_expression(range_expr.right.as_mut(), context, hooks)
-        }
         Expression::Star(star_expr) => {
             apply_for_expression(star_expr.right.as_mut(), context, hooks)
         }
