@@ -11,4 +11,6 @@ pub struct Cli {
     pub output: Option<PathBuf>,
     #[arg(long)]
     pub go_stdlib: bool,
+    #[arg(long)]
+    pub exclude: Vec<PathBuf>,
 }

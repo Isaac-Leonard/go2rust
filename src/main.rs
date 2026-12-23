@@ -27,7 +27,13 @@ use type_inference::{
 
 fn main() {
     let cli = Cli::parse();
-    let mut ast = match parse_project(&cli.input) {
+    let mut settings = Settings::new(
+        cli.exclude
+            .iter()
+            .filter_map(|p| p.canonicalize().ok())
+            .collect(),
+    );
+    let mut ast = match parse_project(&cli.input, &mut settings) {
         Ok(ast) => ast,
         Err(err) => {
             eprintln!("Failed to parse file, got error: {err}");
@@ -56,7 +62,7 @@ fn main() {
         &mut context,
         cli.input.clone(),
         cli.output.clone().unwrap(),
-        &mut Settings::default(),
+        &mut settings,
     ) {
         eprintln!("Could not convert file, got error: {err}");
     }
