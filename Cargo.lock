@@ -113,6 +113,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "go_stdlib"
+version = "0.1.0"
+
+[[package]]
 name = "gosyn"
 version = "0.2.15"
 source = "git+https://github.com/Isaac-leonard/gosyn?rev=13809d8a97103bb778536fd6506e9fafbd2eac44#13809d8a97103bb778536fd6506e9fafbd2eac44"

@@ -1,3 +1,6 @@
+[workspace]
+members = ["go-stdlib"]
+
 [package]
 name = "go2rust"
 version = "0.1.0"

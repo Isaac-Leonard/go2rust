@@ -1,0 +1,61 @@
+#![allow(non_camel_case_types)]
+#![allow(clippy::len_without_is_empty)]
+
+pub type string = String;
+pub type int = isize;
+pub type int8 = i8;
+pub type int16 = i16;
+pub type int32 = i32;
+pub type int64 = i64;
+pub type byte = u8;
+pub type uint16 = u16;
+pub type uint32 = u32;
+pub type uint64 = u64;
+
+pub type map<K, V> = std::collections::HashMap<K, V>;
+
+pub trait Length {
+    fn len(&self) -> isize;
+}
+
+pub fn len<T: Length>(item: T) -> isize {
+    item.len()
+}
+
+impl<T> Length for [T] {
+    fn len(&self) -> isize {
+        <[T]>::len(self) as isize
+    }
+}
+
+impl<T> Length for Vec<T> {
+    fn len(&self) -> isize {
+        Vec::len(self) as isize
+    }
+}
+
+impl<K, V> Length for map<K, V> {
+    fn len(&self) -> isize {
+        map::len(self) as isize
+    }
+}
+
+pub trait Clear {
+    fn clear(&mut self);
+}
+
+pub fn clear<T: Clear>(item: &mut T) {
+    item.clear()
+}
+
+impl<T> Clear for Vec<T> {
+    fn clear(&mut self) {
+        Vec::clear(self)
+    }
+}
+
+impl<K, V> Clear for map<K, V> {
+    fn clear(&mut self) {
+        map::clear(self)
+    }
+}
