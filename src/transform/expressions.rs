@@ -283,8 +283,8 @@ fn convert_struct_literal(
             .map(|key| convert_element(key, context, settings).add_to(&mut extras));
         let val = match val {
             Element::Expr(expr) => convert_expr(expr, context, settings).add_to(&mut extras),
-            Element::LitValue(lit_value) => match &field_types.0[i].field {
-                Field::Named(named_field) => convert_composite_literal(
+            Element::LitValue(lit_value) => match &field_types.0.get(i).map(|f| &f.field) {
+                Some(Field::Named(named_field)) => convert_composite_literal(
                     &CompositeLit {
                         typ: named_field.typ.clone(),
                         val: lit_value.clone(),
@@ -294,7 +294,7 @@ fn convert_struct_literal(
                     infered,
                 )
                 .add_to(&mut extras),
-                Field::Embedded(_embedded_field) => {
+                Some(Field::Embedded(_)) | None => {
                     convert_lit_value(lit_value, context, settings).add_to(&mut extras)
                 }
             },
