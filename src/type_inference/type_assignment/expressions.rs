@@ -42,7 +42,9 @@ pub fn infer_types_in_expression(expr: &Expression, context: &mut Context) {
             infer_types_in_type(&type_assertion.right, context);
         }
         Expression::CompositeLit(composite_lit) => {
-            infer_types_in_type(&composite_lit.typ, context);
+            if let Some(typ) = &composite_lit.typ {
+                infer_types_in_type(typ, context);
+            }
             infer_types_in_literal_value(&composite_lit.val, context);
         }
         Expression::Operation(operation) => {

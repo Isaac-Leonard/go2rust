@@ -302,7 +302,9 @@ fn apply_for_expression(expr: &mut Expression, context: &mut Context, hooks: &Ho
             apply_for_type(&mut type_assertion.right, context, hooks);
         }
         Expression::CompositeLit(composite_lit) => {
-            apply_for_type(&mut composite_lit.typ, context, hooks);
+            if let Some(typ) = &mut composite_lit.typ {
+                apply_for_type(typ, context, hooks);
+            }
             apply_for_literal_value(&mut composite_lit.val, context, hooks)
         }
         Expression::Operation(operation) => {

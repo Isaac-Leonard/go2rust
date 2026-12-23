@@ -70,7 +70,12 @@ pub fn infer_type_for_expression(expr: &Expression, context: &Context) -> (GoTyp
             (type_assertion.right.clone().into(), context.clone())
         }
         Expression::CompositeLit(composite_lit) => {
-            (GoType::Declared(composite_lit.typ.clone()), context.clone())
+            if let Some(typ) = &composite_lit.typ {
+                (GoType::Declared(typ.clone()), context.clone())
+            } else {
+                // TODO infer types here
+                (GoType::Unknown, context.clone())
+            }
         }
 
         Expression::Operation(op) => infer_type_for_operation(op, context),

@@ -220,46 +220,52 @@ fn convert_composite_literal(
     infered: bool,
 ) -> WithExtraTypeDecls {
     match &lit.typ {
-        Type::Name(name) => {
-            convert_struct_literal(&convert_name(name), &lit.val, context, settings, infered)
-        }
-        Type::Instantiated(instantiated) => {
-            match resolve_type_instantiation(instantiated.clone(), context.clone()).0 {
-                GoType::Declared(typ) => convert_composite_literal(
-                    &CompositeLit {
-                        typ,
-                        val: lit.val.clone(),
-                    },
-                    context,
-                    settings,
-                    true,
-                ),
-                _ => convert_struct_literal(
-                    &convert_name(&instantiated.name),
-                    &lit.val,
-                    context,
-                    settings,
-                    infered,
-                ),
+        None => convert_lit_value(&lit.val, context, settings),
+        Some(typ) => match typ {
+            Type::Name(name) => {
+                convert_struct_literal(&convert_name(name), &lit.val, context, settings, infered)
             }
-        }
-        Type::Map(map) => convert_map_literal(map, &lit.val, context, settings, infered),
-        Type::Array(arr) => convert_array_literal(arr, &lit.val, context, settings, infered),
-        Type::Slice(slice) => convert_slice_literal(slice, &lit.val, context, settings, infered),
-        Type::Struct(struct_type) => {
-            let name = generate_type_name(AnonymousType::Struct(struct_type), settings);
-            let mut extras = convert_struct(&name, struct_type, context, settings, "pub ", infered);
-            let struct_literal =
-                convert_struct_literal(&name, &lit.val, context, settings, infered)
-                    .add_to(&mut extras);
-            WithExtraTypeDecls {
-                extras,
-                typ: struct_literal,
+            Type::Instantiated(instantiated) => {
+                match resolve_type_instantiation(instantiated.clone(), context.clone()).0 {
+                    GoType::Declared(typ) => convert_composite_literal(
+                        &CompositeLit {
+                            typ: Some(typ),
+                            val: lit.val.clone(),
+                        },
+                        context,
+                        settings,
+                        true,
+                    ),
+                    _ => convert_struct_literal(
+                        &convert_name(&instantiated.name),
+                        &lit.val,
+                        context,
+                        settings,
+                        infered,
+                    ),
+                }
             }
-        }
-        other => unimplemented![
-            "Not all composite literals can be transformed yet, failed to convert {other:?}"
-        ],
+            Type::Map(map) => convert_map_literal(map, &lit.val, context, settings, infered),
+            Type::Array(arr) => convert_array_literal(arr, &lit.val, context, settings, infered),
+            Type::Slice(slice) => {
+                convert_slice_literal(slice, &lit.val, context, settings, infered)
+            }
+            Type::Struct(struct_type) => {
+                let name = generate_type_name(AnonymousType::Struct(struct_type), settings);
+                let mut extras =
+                    convert_struct(&name, struct_type, context, settings, "pub ", infered);
+                let struct_literal =
+                    convert_struct_literal(&name, &lit.val, context, settings, infered)
+                        .add_to(&mut extras);
+                WithExtraTypeDecls {
+                    extras,
+                    typ: struct_literal,
+                }
+            }
+            other => unimplemented![
+                "Not all composite literals can be transformed yet, failed to convert {other:?}"
+            ],
+        },
     }
 }
 
@@ -286,7 +292,7 @@ fn convert_struct_literal(
             Element::LitValue(lit_value) => match &field_types.0.get(i).map(|f| &f.field) {
                 Some(Field::Named(named_field)) => convert_composite_literal(
                     &CompositeLit {
-                        typ: named_field.typ.clone(),
+                        typ: Some(named_field.typ.clone()),
                         val: lit_value.clone(),
                     },
                     context,
@@ -345,7 +351,7 @@ fn convert_map_literal(
             Element::Expr(expr) => convert_expr(expr, context, settings).add_to(&mut extras),
             Element::LitValue(lit_value) => convert_composite_literal(
                 &CompositeLit {
-                    typ: *map.key.clone(),
+                    typ: Some(*map.key.clone()),
                     val: lit_value.clone(),
                 },
                 context,
@@ -358,7 +364,7 @@ fn convert_map_literal(
             Element::Expr(expr) => convert_expr(expr, context, settings).add_to(&mut extras),
             Element::LitValue(lit_value) => convert_composite_literal(
                 &CompositeLit {
-                    typ: *map.val.clone(),
+                    typ: Some(*map.val.clone()),
                     val: lit_value.clone(),
                 },
                 context,
@@ -406,9 +412,9 @@ fn convert_array_literal(
             Element::Expr(expr) => convert_expr(expr, context, settings).add_to(&mut extras),
             Element::LitValue(lit_value) => convert_composite_literal(
                 &CompositeLit {
-                    typ: Type::Name(NameType::Ident(Ident {
+                    typ: Some(Type::Name(NameType::Ident(Ident {
                         name: el_type.clone(),
-                    })),
+                    }))),
                     val: lit_value.clone(),
                 },
                 context,
@@ -450,9 +456,9 @@ fn convert_slice_literal(
             Element::Expr(expr) => convert_expr(expr, context, settings).add_to(&mut extras),
             Element::LitValue(lit_value) => convert_composite_literal(
                 &CompositeLit {
-                    typ: Type::Name(NameType::Ident(Ident {
+                    typ: Some(Type::Name(NameType::Ident(Ident {
                         name: el_type.clone(),
-                    })),
+                    }))),
                     val: lit_value.clone(),
                 },
                 context,

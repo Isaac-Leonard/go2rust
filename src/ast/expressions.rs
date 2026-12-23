@@ -92,14 +92,14 @@ impl From<gosyn::ast::LiteralValue> for LiteralValue {
 
 #[derive(Debug, Clone)]
 pub struct CompositeLit {
-    pub typ: Type,
+    pub typ: Option<Type>,
     pub val: LiteralValue,
 }
 
 impl From<gosyn::ast::CompositeLit> for CompositeLit {
     fn from(value: gosyn::ast::CompositeLit) -> Self {
         Self {
-            typ: value.typ.into(),
+            typ: value.typ.map(Into::into),
             val: value.val.into(),
         }
     }
