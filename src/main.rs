@@ -4,6 +4,7 @@ pub mod global_data;
 pub mod go_mod;
 pub mod hooks;
 pub mod package;
+pub mod thread_pool;
 pub mod transform;
 pub mod type_inference;
 pub mod utils;
@@ -33,7 +34,7 @@ fn main() {
             .filter_map(|p| p.canonicalize().ok())
             .collect(),
     );
-    let mut ast = match parse_project(&cli.input, &mut settings) {
+    let mut ast = match parse_project(cli.input.clone(), &mut settings) {
         Ok(ast) => ast,
         Err(err) => {
             eprintln!("Failed to parse file, got error: {err}");
