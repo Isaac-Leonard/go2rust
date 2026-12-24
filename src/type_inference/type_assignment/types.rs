@@ -1,6 +1,6 @@
 use crate::{
     ast::{Field, FuncType, InterfaceElem, Type, TypeTerm},
-    type_inference::Context,
+    type_inference::{Context, ScopeKind},
 };
 
 use super::expressions::infer_types_in_expression;
@@ -12,6 +12,7 @@ pub fn infer_types_in_type(typ: &Type, context: &mut Context) {
                 match element {
                     InterfaceElem::Method(method_elem) => {
                         let mut context = context.next_scope().unwrap();
+                        assert_eq!(context.scope.borrow().kind, ScopeKind::InterfaceMethod);
                         infer_types_in_function_type(&method_elem.typ, &mut context)
                     }
                     InterfaceElem::Type(type_elem) => {

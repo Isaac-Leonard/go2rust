@@ -1,0 +1,1 @@
+This test ensures that we are traversing scopes correctly when transforming type switches.

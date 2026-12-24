@@ -211,8 +211,6 @@ fn convert_type_switch_stmt(
     let tag = convert_expr(&switch.tag, context, settings).add_to(&mut extras);
     let mut cases = vec![];
     for case in &switch.block.body {
-        let context = &mut context.next_scope().unwrap();
-        assert_eq!(context.scope.borrow().kind, ScopeKind::TypeSwitchBlock);
         let conditions = case
             .list
             .iter()
@@ -227,6 +225,8 @@ fn convert_type_switch_stmt(
             })
             .collect::<Vec<_>>()
             .join(" | ");
+        let context = &mut context.next_scope().unwrap();
+        assert_eq!(context.scope.borrow().kind, ScopeKind::TypeSwitchBlock);
         let block = case
             .body
             .iter()

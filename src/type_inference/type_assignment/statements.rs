@@ -104,11 +104,12 @@ fn infer_types_in_type_switch_statement(switch_stmt: &TypeSwitchStmt, context: &
 
     for clause in &switch_stmt.block.body {
         eprintln!("here: {clause:?}");
-        let mut context = context.next_scope().unwrap();
         for typ in &clause.list {
             // Note We don't need to do anything here with the possible variable declaration in the type guard as it is done during the scope resolution phase as all of the types are declared outright.
             infer_types_in_type(typ, &mut context);
         }
+        let mut context = context.next_scope().unwrap();
+        assert_eq!(context.scope.borrow().kind, ScopeKind::TypeSwitchBlock);
         for stmt in &clause.body {
             infer_types_in_stmt(stmt, &mut context);
         }
