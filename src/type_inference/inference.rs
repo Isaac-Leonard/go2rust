@@ -167,7 +167,11 @@ pub fn infer_type_for_operation(op: &Operation, context: &Context) -> (GoType, C
         | Operator::Not => (GoType::Basic(BasicType::Bool), context.clone()),
         Operator::Add => {
             let left_type = infer_type_for_expression(&op.x, context);
-            let right_type = infer_type_for_expression(op.y.as_ref().unwrap(), context);
+            let right_type = if let Some(y) = op.y.as_deref() {
+                infer_type_for_expression(y, context)
+            } else {
+                (GoType::Unknown, context.clone())
+            };
             if left_type.0.is_unknown() {
                 right_type
             } else {
