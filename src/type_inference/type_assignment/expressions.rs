@@ -3,7 +3,10 @@ use crate::{
     type_inference::{Context, ScopeKind},
 };
 
-use super::{statements::infer_types_in_block_statement, types::infer_types_in_type};
+use super::{
+    statements::infer_types_in_block_statement,
+    types::{infer_types_in_function_type, infer_types_in_type},
+};
 
 pub fn infer_types_in_expression(expr: &Expression, context: &mut Context) {
     match expr {
@@ -75,6 +78,8 @@ fn infer_types_in_func_lit(func_lit: &FuncLit, context: &mut Context) {
             func_lit
         );
     };
+
+    infer_types_in_function_type(&func_lit.typ, &mut context);
     infer_types_in_block_statement(&func_lit.body, &mut context)
 }
 
