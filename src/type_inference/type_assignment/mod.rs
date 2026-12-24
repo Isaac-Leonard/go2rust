@@ -140,7 +140,11 @@ fn infer_types_for_const_decl(decl: &Decl<ConstSpec>, context: &mut Context) {
 }
 
 pub fn is_iota_generator(decl: &Decl<ConstSpec>, _context: &mut Context) -> bool {
-    if !decl.specs[0].values.len() == 1 {
+    if !decl
+        .specs
+        .first()
+        .is_some_and(|spec| spec.values.len() == 1)
+    {
         return false;
     }
     if decl.specs.len() == 1 || !decl.specs.iter().skip(1).all(|spec| spec.values.is_empty()) {
