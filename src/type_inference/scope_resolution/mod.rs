@@ -97,6 +97,12 @@ fn add_const_decl_to_scope(decl: &crate::ast::Decl<crate::ast::ConstSpec>, scope
 
 fn add_type_decl_to_scope(decl: &crate::ast::Decl<crate::ast::TypeSpec>, scope: &mut Scope) {
     for spec in &decl.specs {
+        let scope = if !spec.params.is_empty() {
+            &mut scope.new_sub_scope(ScopeKind::Type)
+        } else {
+            // This dereference just lets us use scope multiple times in the loop.
+            &mut *scope
+        };
         find_scopes_in_type(&spec.typ, scope);
         scope.add_type(spec.name.name.clone(), spec.typ.clone());
         if let Type::Name(NameType::Ident(_name)) = &spec.typ
