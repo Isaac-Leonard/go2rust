@@ -36,6 +36,8 @@ impl Worker {
     pub fn new(id: usize, recv: Arc<Mutex<Receiver<Task>>>) -> Self {
         let handle = thread::Builder::new()
             .name(format!("thread_{id}"))
+            // This seems a little silly but sometimes it crashes during parsing with lower stack sizes, including the default one provided by `thread::spawn` but this works.
+            // TODO Investigate why the stack size is needed to be so high, there's a good chance it's simplly due to the recursive nature of parsing however this would be good to confirm.
             .stack_size(32 * 16 * 16 * 1024)
             .spawn(move || {
                 loop {
