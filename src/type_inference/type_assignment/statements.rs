@@ -84,10 +84,11 @@ fn infer_types_in_expr_switch_statement(switch_stmt: &ExprSwitchStmt, context: &
     }
 
     for clause in &switch_stmt.block.body {
-        let mut context = context.next_scope().unwrap();
         for exp in &clause.list {
             infer_types_in_expression(exp, &mut context);
         }
+        let mut context = context.next_scope().unwrap();
+        assert_eq!(context.scope.borrow().kind, ScopeKind::ExprSwitchBlock);
         for stmt in &clause.body {
             infer_types_in_stmt(stmt, &mut context);
         }
@@ -103,7 +104,6 @@ fn infer_types_in_type_switch_statement(switch_stmt: &TypeSwitchStmt, context: &
     infer_types_in_expression(&switch_stmt.tag, &mut context);
 
     for clause in &switch_stmt.block.body {
-        eprintln!("here: {clause:?}");
         for typ in &clause.list {
             // Note We don't need to do anything here with the possible variable declaration in the type guard as it is done during the scope resolution phase as all of the types are declared outright.
             infer_types_in_type(typ, &mut context);
@@ -119,11 +119,12 @@ fn infer_types_in_type_switch_statement(switch_stmt: &TypeSwitchStmt, context: &
 fn infer_types_in_select_statement(select_stmt: &SelectStmt, context: &mut Context) {
     for clause in &select_stmt.body.body {
         let mut context = context.next_scope().unwrap();
-        for stmt in &clause.body {
-            infer_types_in_stmt(stmt, &mut context);
-        }
+        assert_eq!(context.scope.borrow().kind, ScopeKind::CommClause);
         if let Some(comm) = &clause.comm {
             infer_types_in_stmt(comm, &mut context);
+        }
+        for stmt in &clause.body {
+            infer_types_in_stmt(stmt, &mut context);
         }
     }
 }
@@ -178,6 +179,7 @@ fn infer_types_in_if_statement(if_stmt: &IfStmt, context: &mut Context) {
     if let Some(init) = if_stmt.init.as_deref() {
         infer_types_in_stmt(init, &mut context);
     };
+    infer_types_in_expression(&if_stmt.cond, &mut context);
     infer_types_in_block_statement(&if_stmt.body, &mut context.next_scope().unwrap());
     if let Some(else_) = if_stmt.else_.as_deref() {
         infer_types_in_stmt(else_, &mut context);

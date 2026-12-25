@@ -1,0 +1,1 @@
+This test ensures we traverse scopes correctly for if statements, there was a bug where types were not being infered for if statement conditions meaning that the wrongs scopes were being accessed leading to a crash
