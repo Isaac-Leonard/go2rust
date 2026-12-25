@@ -25,7 +25,13 @@ pub fn convert_project(
     settings: &mut Settings,
 ) -> Result<(), String> {
     assert_eq!(context.scope.borrow().kind, ScopeKind::Universe);
-
+    std::fs::write(
+        output_path.join("Cargo.toml"),
+        "[package]\nname = \"transformed_go\"\nversion = \"0.0.1\"\n",
+    )
+    .unwrap();
+    let output_path = output_path.join("src");
+    std::fs::create_dir(&output_path).unwrap();
     for (path, package) in program {
         let package_path = PathBuf::from(path).canonicalize().unwrap();
         let output_path = output_path.canonicalize().unwrap();
