@@ -19,12 +19,6 @@ pub fn find_idents_in_expression(exp: &Expression, scope: &mut Scope) {
             }
         }
         Expression::Call(call) => find_idents_in_call(call, scope),
-        Expression::IndexList(index_list) => {
-            find_idents_in_expression(&index_list.left, scope);
-            for index in &index_list.indices {
-                find_idents_in_expression(index, scope);
-            }
-        }
         Expression::Slice(slice) => {
             find_idents_in_expression(&slice.left, scope);
             for index in slice.index.iter().flatten() {

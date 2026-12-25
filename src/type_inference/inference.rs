@@ -23,7 +23,6 @@ pub fn infer_type_for_expression(expr: &Expression, context: &Context) -> (GoTyp
                 _ => (GoType::Unknown, context),
             }
         }
-        Expression::IndexList(index_list) => todo!(),
         Expression::Slice(slice) => infer_type_for_expression(&slice.left, context),
         Expression::Ident(ident) => context.get_variable_or_unknown(ident.name.as_str()),
         Expression::FuncLit(func_lit) => (GoType::Function(func_lit.typ.clone()), context.clone()),

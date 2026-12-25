@@ -15,12 +15,6 @@ pub fn infer_types_in_expression(expr: &Expression, context: &mut Context) {
             infer_types_in_expression(&index.left, context);
             infer_types_in_expression(&index.index, context);
         }
-        Expression::IndexList(index_list) => {
-            infer_types_in_expression(&index_list.left, context);
-            for index in &index_list.indices {
-                infer_types_in_expression(index, context);
-            }
-        }
         Expression::Slice(slice) => {
             infer_types_in_expression(&slice.left, context);
             for index in slice.index.iter().flatten() {

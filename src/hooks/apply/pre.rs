@@ -269,12 +269,6 @@ fn apply_for_expression(expr: &mut Expression, context: &mut Context, hooks: &Ho
             apply_for_expression(index.left.as_mut(), context, hooks);
             apply_for_expression(index.index.as_mut(), context, hooks);
         }
-        Expression::IndexList(index_list) => {
-            apply_for_expression(index_list.left.as_mut(), context, hooks);
-            for index in &mut index_list.indices {
-                apply_for_expression(index, context, hooks);
-            }
-        }
         Expression::Slice(slice) => {
             apply_for_expression(slice.left.as_mut(), context, hooks);
             for index in &mut slice.index {

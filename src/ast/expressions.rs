@@ -151,21 +151,6 @@ impl From<gosyn::ast::Index> for Index {
 }
 
 #[derive(Debug, Clone)]
-pub struct IndexList {
-    pub left: Box<Expression>,
-    pub indices: Vec<Expression>,
-}
-
-impl From<gosyn::ast::IndexList> for IndexList {
-    fn from(value: gosyn::ast::IndexList) -> Self {
-        Self {
-            left: value.left.into(),
-            indices: value.indices.map_into(),
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
 pub struct Slice {
     pub left: Box<Expression>,
     pub index: [Option<Box<Expression>>; 3],
@@ -257,7 +242,6 @@ impl From<gosyn::ast::Operation> for Operation {
 pub enum Expression {
     Call(Call),
     Index(Index),
-    IndexList(IndexList),
     Slice(Slice),
     Ident(Ident),
     FuncLit(FuncLit),
@@ -277,7 +261,6 @@ impl From<gosyn::ast::Expression> for Expression {
         match value {
             gosyn::ast::Expression::Call(call) => Self::Call(call.into()),
             gosyn::ast::Expression::Index(index) => Self::Index(index.into()),
-            gosyn::ast::Expression::IndexList(index_list) => Self::IndexList(index_list.into()),
             gosyn::ast::Expression::Slice(slice) => Self::Slice(slice.into()),
             gosyn::ast::Expression::Ident(ident) => Self::Ident(ident.into()),
             gosyn::ast::Expression::FuncLit(func_lit) => Self::FuncLit(func_lit.into()),

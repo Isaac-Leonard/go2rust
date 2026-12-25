@@ -71,7 +71,6 @@ pub fn convert_expr(
             let expr = format!("*{expr}");
             WithExtraTypeDecls { extras, typ: expr }
         }
-        Expression::IndexList(index_list) => todo!(),
         Expression::Slice(slice) => convert_slice(slice, context, settings),
         // TODO Handle variadics properly.
         // We just pass the variable for now as if it wasn't attemting to be flattened.
