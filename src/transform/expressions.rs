@@ -402,10 +402,14 @@ fn convert_array_literal(
     }
     let len = convert_expr(&arr.len, context, settings).add_to(&mut extras);
     let mut elements = vec![];
+    let mut keyed_elements = vec![];
     for KeyedElement { key, val } in &val.values {
-        if key.is_some() {
-            unimplemented!("keyed array or slice literals are not supported")
-        }
+        let key = key.as_ref().map(|key| match key {
+            Element::Expr(expr) => convert_expr(expr, context, settings).add_to(&mut extras),
+            _ => {
+                unreachable!("key for arrays must be integer expressions")
+            }
+        });
 
         let val = match val {
             Element::Expr(expr) => convert_expr(expr, context, settings).add_to(&mut extras),
@@ -422,10 +426,29 @@ fn convert_array_literal(
             )
             .add_to(&mut extras),
         };
-        elements.push(val);
+        if let Some(key) = key {
+            keyed_elements.push((key, val));
+        } else if let Some((key, _)) = keyed_elements.last().cloned() {
+            keyed_elements.push((format!("{key} + 1"), val));
+        } else {
+            elements.push(val);
+        }
     }
-    let elements = elements.join(", ");
-    let arr = format!("{{\nlet array: [{el_type}; {len}] = [{elements}];\narray\n}}");
+    let elements = if keyed_elements.is_empty() {
+        elements.join(", ")
+    } else {
+        format!("Default::default(); {len}")
+    };
+    let keyed_elements = keyed_elements
+        .into_iter()
+        .map(|(key, val)| format!("array.insert({key}, {val});"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let arr = if keyed_elements.is_empty() {
+        format!("{{\nlet array: [{el_type}; {len}] = [{elements}];\narray\n}}")
+    } else {
+        format!("{{\nlet array: [{el_type}; {len}] = [{elements}];\n{keyed_elements}\narray\n}}")
+    };
 
     WithExtraTypeDecls { extras, typ: arr }
 }
@@ -448,7 +471,7 @@ fn convert_slice_literal(
     let mut elements = vec![];
     for KeyedElement { key, val } in &val.values {
         if key.is_some() {
-            unimplemented!("keyed array or slice literals are not supported")
+            unimplemented!("keyed slice literals are not supported")
         }
 
         let val = match val {
