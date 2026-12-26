@@ -52,6 +52,12 @@ impl<K, V> Length for map<K, V> {
     }
 }
 
+impl<T: Length> Length for &T {
+    fn len(&self) -> isize {
+        (**self).len()
+    }
+}
+
 pub trait Clear {
     fn clear(&mut self);
 }
