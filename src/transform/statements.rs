@@ -434,7 +434,8 @@ fn convert_if_stmt(if_stmt: &IfStmt, context: &mut Context, settings: &mut Setti
     // We must process this now even though we insert it in the output later as the init statement may include sub scopes such as function literals that we must traverse in order.
     let init = if let Some(init) = &if_stmt.init {
         let init = convert_stmt(init, context, settings);
-        Some(init)
+        // decl statements have semicolons inserted by default but others don't so we must insert one here.
+        Some(format!("{init};"))
     } else {
         None
     };

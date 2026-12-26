@@ -870,7 +870,15 @@ mod tests {
     fn transform_if_statement_with_else_and_init() {
         assert_transformation(
             "package main;\nfunc test (){if a,b:=calc(); a>b{do_thing()}else {do_other_thing()};}",
-            "fn test(){\n{\nlet (mut a, mut b) = calc();\nif a > b {\ndo_thing()\n} else {\ndo_other_thing()\n}\n}\n}",
+            "fn test(){\n{\nlet (mut a, mut b) = calc();;\nif a > b {\ndo_thing()\n} else {\ndo_other_thing()\n}\n}\n}",
+        );
+    }
+
+    #[test]
+    fn transform_if_statement_with_else_and_non_decl_init() {
+        assert_transformation(
+            "package main;\nfunc test (){if a=calc(); a>b{do_thing()}else {do_other_thing()};}",
+            "fn test(){\n{\na = calc();\nif a > b {\ndo_thing()\n} else {\ndo_other_thing()\n}\n}\n}",
         );
     }
 

@@ -18,7 +18,7 @@ mode = value
 }
 &mut Pointer(t) => {
 {
-let (mut t, mut __) = t.base.Underlying().as_type::<&mut Array>();
+let (mut t, mut __) = t.base.Underlying().as_type::<&mut Array>();;
 if t != nil {
 l = t.len;
 e = t.elem
