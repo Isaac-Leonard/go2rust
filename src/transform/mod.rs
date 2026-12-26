@@ -16,7 +16,9 @@ use crate::{
         NameType, Package, ParameterSpec, Type, TypeSpec, VarSpec,
     },
     global_data::Settings,
-    type_inference::{Context, GoType, ScopeKind, type_assignment::is_iota_generator},
+    type_inference::{
+        Context, GoType, ScopeKind, type_assignment::is_iota_generator, type_has_lifetime,
+    },
 };
 
 pub fn convert_project(
@@ -202,6 +204,15 @@ fn convert_function(func: &FuncDecl, context: &mut Context, settings: &mut Setti
     };
     if let Some(recv) = recv {
         let recv_type = &recv[0].typ;
+        // We need this so we don't generate lifetimes when we're just looking at the implementation on pointer types rather then if the type is a pointer.
+        let lifetime_type = match recv_type {
+            Type::Pointer(ptr_type) => &*ptr_type.typ,
+            typ => typ,
+        };
+        let lifetime = type_has_lifetime(lifetime_type, context)
+            .then_some("<'a>")
+            .unwrap_or_default();
+
         let recv_type = match recv_type {
             Type::Name(_) => recv_type,
             Type::Pointer(typ) => &*typ.typ,
@@ -210,7 +221,7 @@ fn convert_function(func: &FuncDecl, context: &mut Context, settings: &mut Setti
             ),
         };
         let recv_type = convert_unnamed_type(recv_type, context, settings, false).typ;
-        format!("impl {recv_type} {{\n{func}\n}}")
+        format!("impl {lifetime}{recv_type}{lifetime} {{\n{func}\n}}")
     } else {
         func
     }

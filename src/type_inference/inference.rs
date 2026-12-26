@@ -386,9 +386,84 @@ fn substatute_type_arguments_in_type_parameter(
                 substatute_type_arguments_in_type_parameter(&pointer_type.typ, arguments, context);
             (Type::pointer(typ), context)
         }
-        Type::Interface(interface_type) => todo!(),
+        Type::Interface(_interface_type) => todo!(),
         Type::Paren(paren_type) => {
             substatute_type_arguments_in_type_parameter(&paren_type.typ, arguments, context)
+        }
+    }
+}
+
+pub fn type_has_lifetime(typ: &Type, context: &Context) -> bool {
+    match typ {
+        Type::Name(name_type) => name_type_has_lifetime(name_type, context),
+        Type::Map(map_type) => {
+            type_has_lifetime(&map_type.key, context) || type_has_lifetime(&map_type.val, context)
+        }
+        Type::Array(array_type) => type_has_lifetime(&array_type.typ, context),
+        Type::Slice(_slice_type) => true,
+        Type::Struct(struct_type) => {
+            for field in &struct_type.fields {
+                match &field.field {
+                    Field::Named(named_field) => {
+                        if type_has_lifetime(&named_field.typ, context) {
+                            return true;
+                        }
+                    }
+                    Field::Embedded(embedded_field) => {
+                        if embedded_field.pointer {
+                            return true;
+                        }
+                        for argument in &embedded_field.type_args {
+                            if type_has_lifetime(argument, context) {
+                                return true;
+                            }
+                        }
+                        return name_type_has_lifetime(&embedded_field.typ, context);
+                    }
+                }
+            }
+            false
+        }
+        Type::Channel(_channel_type) => false,
+        Type::Pointer(_pointer_type) => true,
+        Type::Paren(paren_type) => type_has_lifetime(&paren_type.typ, context),
+        // TODO These need further analysis but for now we return false
+        Type::Interface(_) | Type::Function(_) | Type::Instantiated(_) => false,
+    }
+}
+
+pub fn go_type_has_lifetime(typ: &GoType, context: &Context) -> bool {
+    match typ {
+        // In some cases here strings do have lifetimes for `&str` but we don't yet perform that level of analysis
+        // TODO Perform analysis for `&str`
+        GoType::Basic(_basic_type) => false,
+        // Assume false here
+        // TODO Check properly
+        GoType::Function(_func_type) => false,
+        GoType::Declared(typ) => type_has_lifetime(typ, context),
+        GoType::Unknown => false,
+        GoType::TypeParam(_type_elem) => false,
+        GoType::Type(_) => false,
+        GoType::Pointer(_go_type) => true,
+        GoType::List(items) => {
+            for typ in items {
+                if type_has_lifetime(typ, context) {
+                    return true;
+                }
+            }
+            false
+        }
+    }
+}
+
+fn name_type_has_lifetime(name: &NameType, context: &Context) -> bool {
+    match name {
+        // We currently don't process out of package inference so we assume false for now.
+        // TODO Process out of package inference
+        NameType::Qualified(_) => false,
+        NameType::Ident(name) => {
+            let (typ, context) = context.get_type_or_unknown(name.as_str());
+            go_type_has_lifetime(&typ, &context)
         }
     }
 }
