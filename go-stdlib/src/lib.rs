@@ -22,6 +22,18 @@ pub fn len<T: Length>(item: T) -> isize {
     item.len()
 }
 
+impl Length for str {
+    fn len(&self) -> isize {
+        str::len(self) as isize
+    }
+}
+
+impl Length for String {
+    fn len(&self) -> isize {
+        String::len(self) as isize
+    }
+}
+
 impl<T> Length for [T] {
     fn len(&self) -> isize {
         <[T]>::len(self) as isize
