@@ -1,4 +1,4 @@
-use gosyn::token::LitKind;
+use gosyn::token::{LitKind, Operator};
 
 use crate::{
     ast::{
@@ -33,7 +33,10 @@ pub fn convert_expr(
             let y =
                 op.y.as_ref()
                     .map(|y| convert_expr(y, context, settings).add_to(&mut extras));
-            let op: &str = op.op.into();
+            let op: &str = match op.op {
+                Operator::AndNot => "& !",
+                op => op.into(),
+            };
             let operation = match y {
                 Some(y) => format!("{x} {op} {y}"),
                 None => {
