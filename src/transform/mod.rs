@@ -1,9 +1,11 @@
+pub mod context;
 pub mod expressions;
 pub mod statements;
 pub mod types;
 
 use std::{collections::HashMap, path::PathBuf};
 
+use context::TransformContext;
 use expressions::convert_expr;
 use statements::convert_block_stmt;
 use types::{convert_go_type, convert_named_type, convert_type_element, convert_unnamed_type};
@@ -173,8 +175,23 @@ fn convert_function(func: &FuncDecl, context: &mut Context, settings: &mut Setti
         ""
     };
 
+    let default_function_return = func
+        .typ
+        .result
+        .iter()
+        .flat_map(|param| param.identifiers.iter())
+        .cloned()
+        .collect::<Vec<_>>();
+    let default_function_return = if default_function_return.is_empty() {
+        None
+    } else {
+        Some(default_function_return)
+    };
+    let transform_context = TransformContext {
+        default_function_return,
+    };
     let func = if let Some(body) = &func.body {
-        let mut statements = convert_block_stmt(body, context, settings);
+        let mut statements = convert_block_stmt(body, context, settings, &transform_context);
         // We insert the initialisation code like variables that in go are declared in the function result at the top of the rust function body, after the opening brace.
         statements.insert_str(1, initialisation_code.as_str());
         // Note that `convert_block_stmt` wraps the block in braces so we don't need to wrap the body of the function in braces here

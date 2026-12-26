@@ -8,6 +8,7 @@ use crate::{
     },
     global_data::Settings,
     transform::{
+        context::TransformContext,
         statements::convert_block_stmt,
         types::{WithExtraTypeDecls, convert_unnamed_type},
     },
@@ -253,7 +254,22 @@ fn convert_function_literal(
         }
     };
 
-    let statements = convert_block_stmt(&func.body, context, settings);
+    let default_function_return = func
+        .typ
+        .result
+        .iter()
+        .flat_map(|param| param.identifiers.iter())
+        .cloned()
+        .collect::<Vec<_>>();
+    let default_function_return = if default_function_return.is_empty() {
+        None
+    } else {
+        Some(default_function_return)
+    };
+    let transform_context = TransformContext {
+        default_function_return,
+    };
+    let statements = convert_block_stmt(&func.body, context, settings, &transform_context);
     // Note that `convert_block_stmt` wraps the block in braces so we don't need to wrap the body of the function in braces here
     let funtion = format!("|{params}|{result}{statements}");
     WithExtraTypeDecls {
