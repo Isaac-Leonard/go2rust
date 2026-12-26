@@ -119,7 +119,7 @@ version = "0.1.0"
 [[package]]
 name = "gosyn"
 version = "0.2.15"
-source = "git+https://github.com/Isaac-leonard/gosyn?rev=c9f763d3af615ba4cf72f226026529c2dedc695a#c9f763d3af615ba4cf72f226026529c2dedc695a"
+source = "git+https://github.com/Isaac-leonard/gosyn?rev=d41a7a5f03644ec2b999632db941db3ed1c75b66#d41a7a5f03644ec2b999632db941db3ed1c75b66"
 dependencies = [
  "anyhow",
  "strum",

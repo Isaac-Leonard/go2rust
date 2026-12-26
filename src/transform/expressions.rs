@@ -34,7 +34,8 @@ pub fn convert_expr(
                 op.y.as_ref()
                     .map(|y| convert_expr(y, context, settings).add_to(&mut extras));
             let op: &str = match op.op {
-                Operator::AndNot => "& !",
+                Operator::AndNot => "&!",
+                Operator::Xor if y.is_none() => "!",
                 op => op.into(),
             };
             let operation = match y {
