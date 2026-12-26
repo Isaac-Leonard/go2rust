@@ -383,7 +383,7 @@ fn convert_struct_literal(
     let struct_type = context.get_type_or_unknown(name);
     let field_types = resolve_struct_fields_for_go_type(struct_type.0, &struct_type.1);
     let mut fields = vec![];
-    // If we can't determine names for fields then we will call `::new` on the struct instead passing the given fields as arguments
+    // If we can't determine names for fields then we will call `::new` on the struct instead passing the given fields as arguments, we should be able to determine the correct names in most cases.
     let mut unnamed_fields = false;
     for (i, KeyedElement { key, val }) in values.values.iter().enumerate() {
         let (key, expected_type) = match key {
@@ -480,6 +480,43 @@ fn convert_struct_literal(
         }
         fields.push((key, val))
     }
+    // If we can't determine names then call `::new` as a fallback so we can at least output something.
+    if unnamed_fields && !field_types.0.is_empty() {
+        let mut named_fields = vec![];
+        'outter: for decl in &field_types.0 {
+            match &decl.field {
+                Field::Named(field) => {
+                    for name in &field.name {
+                        let Some((_, value)) = fields.try_remove(0) else {
+                            break 'outter;
+                        };
+                        named_fields.push((Some(transform_ident(name)), value));
+                    }
+                }
+                Field::Embedded(field) => {
+                    let Some((_, value)) = fields.try_remove(0) else {
+                        break 'outter;
+                    };
+                    let name = match &field.typ {
+                        NameType::Ident(ident) => ident,
+                        NameType::Qualified(name) => &name.identifier,
+                    };
+                    named_fields.push((Some(transform_ident(name)), value));
+                }
+            }
+        }
+        if !fields.is_empty() {
+            eprintln!(
+                "Warning: Attempted to create struct with too many unnamed fields, adding the extras with `_` for the field name."
+            );
+            for (_, field) in fields {
+                named_fields.push((Some("_".to_string()), field));
+            }
+        }
+        unnamed_fields = false;
+        fields = named_fields;
+    }
+
     let struct_literal = if unnamed_fields {
         let fields = fields
             .into_iter()
@@ -494,7 +531,6 @@ fn convert_struct_literal(
             .map(|(key, value)| format!("{}: {},", key.unwrap(), value))
             .collect::<Vec<_>>()
             .join("\n");
-
         format!("{name} {{\n{fields}\n}}")
     };
 
