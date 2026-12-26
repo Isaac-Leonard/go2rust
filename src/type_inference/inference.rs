@@ -24,7 +24,14 @@ pub fn infer_type_for_expression(expr: &Expression, context: &Context) -> (GoTyp
             }
         }
         Expression::Slice(slice) => infer_type_for_expression(&slice.left, context),
-        Expression::Ident(ident) => context.get_variable_or_unknown(ident.name.as_str()),
+        Expression::Ident(ident) => {
+            let var_type = context.get_variable_or_unknown(ident.name.as_str());
+            // In cases like casting, the code isn't referencing a variable but a type, this is not always correct but might as well try
+            match &var_type.0 {
+                GoType::Unknown => context.get_type_or_unknown(ident.name.as_str()),
+                _ => var_type,
+            }
+        }
         Expression::FuncLit(func_lit) => (GoType::Function(func_lit.typ.clone()), context.clone()),
         // We ignore the ...s here and in rest expressions so in most cases the types should be the same.
         // TODO Make a flatten type to specifically represent this
@@ -113,7 +120,7 @@ pub fn infer_type_for_call(call: &Call, context: &Context) -> (GoType, Context) 
         GoType::Unknown => (GoType::Unknown, context),
         other => {
             eprintln!("Warning: Attempted to infer call type of a non-function, got: {other:?}");
-            (GoType::Unknown, context)
+            (other, context)
         }
     }
 }
