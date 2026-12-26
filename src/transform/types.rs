@@ -430,7 +430,7 @@ pub fn convert_struct(
                     convert_unnamed_type(&field.typ, context, settings, infered).add_to(&mut decls);
                 for name in &field.name {
                     let name = transform_ident(name);
-                    fields.push(format!("{name}: {typ},",));
+                    fields.push(format!("pub {name}: {typ},",));
                 }
             }
             Field::Embedded(field) => {
@@ -454,7 +454,7 @@ pub fn convert_struct(
 
                 let typ = convert_name(&field.typ);
 
-                fields.push(format!("{name}: {typ}{arguments},"));
+                fields.push(format!("pub {name}: {typ}{arguments},"));
             }
         };
     }

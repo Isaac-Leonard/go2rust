@@ -619,7 +619,7 @@ mod tests {
     fn transform_struct_type_with_named_fields() {
         assert_transformation(
             "package main;\ntype test struct {first i64; second string}",
-            "struct test{\nfirst: i64,\nsecond: string,\n}",
+            "struct test{\npub first: i64,\npub second: string,\n}",
         );
     }
 
@@ -627,7 +627,7 @@ mod tests {
     fn transform_struct_type_with_named_fields_with_generic() {
         assert_transformation(
             "package main;\ntype test struct {first i64; second t[string]}",
-            "struct test{\nfirst: i64,\nsecond: t<string>,\n}",
+            "struct test{\npub first: i64,\npub second: t<string>,\n}",
         );
     }
 
@@ -635,7 +635,7 @@ mod tests {
     fn transform_struct_type_with_named_fields_with_multi_generics() {
         assert_transformation(
             "package main;\ntype test struct {first i64; second t[string,i32, fourth[fifth,sixth]]}",
-            "struct test{\nfirst: i64,\nsecond: t<string, i32, fourth<fifth, sixth>>,\n}",
+            "struct test{\npub first: i64,\npub second: t<string, i32, fourth<fifth, sixth>>,\n}",
         );
     }
 
@@ -643,7 +643,7 @@ mod tests {
     fn transform_struct_type_with_unnamed_fields() {
         assert_transformation(
             "package main;\ntype test struct {i64; string}",
-            "struct test{\ni64: i64,\nstring: string,\n}",
+            "struct test{\npub i64: i64,\npub string: string,\n}",
         );
     }
 
@@ -651,7 +651,7 @@ mod tests {
     fn transform_struct_type_with_qualified_unnamed_fields() {
         assert_transformation(
             "package main;\ntype test struct {i64; t.second}",
-            "struct test{\ni64: i64,\nsecond: t::second,\n}",
+            "struct test{\npub i64: i64,\npub second: t::second,\n}",
         );
     }
 
@@ -659,7 +659,7 @@ mod tests {
     fn transform_struct_type_with_unnamed_fields_with_generics() {
         assert_transformation(
             "package main;\ntype test struct {i64; t[third]}",
-            "struct test{\ni64: i64,\nt: t<third>,\n}",
+            "struct test{\npub i64: i64,\npub t: t<third>,\n}",
         );
     }
 
@@ -667,7 +667,7 @@ mod tests {
     fn transform_struct_type_with_unnamed_fields_with_multi_generics() {
         assert_transformation(
             "package main;\ntype test struct {i64; t[third, fourth, fifth.sixth]}",
-            "struct test{\ni64: i64,\nt: t<third, fourth, fifth::sixth>,\n}",
+            "struct test{\npub i64: i64,\npub t: t<third, fourth, fifth::sixth>,\n}",
         );
     }
 
@@ -675,7 +675,7 @@ mod tests {
     fn transform_struct_type_with_qualified_unnamed_fields_with_generics() {
         assert_transformation(
             "package main;\ntype test struct {i64; t.second[third]}",
-            "struct test{\ni64: i64,\nsecond: t::second<third>,\n}",
+            "struct test{\npub i64: i64,\npub second: t::second<third>,\n}",
         );
     }
 
@@ -1562,7 +1562,7 @@ mod tests {
     fn transform_type_decl_with_anonymus_struct() {
         assert_transformation(
             "package main;\ntype test struct{first struct{}}",
-            "pub struct AnonymousStruct1{\n\n}\nstruct test{\nfirst: AnonymousStruct1,\n}",
+            "pub struct AnonymousStruct1{\n\n}\nstruct test{\npub first: AnonymousStruct1,\n}",
         );
     }
 
@@ -1604,7 +1604,7 @@ mod tests {
     fn transform_nested_struct_initialisation() {
         assert_transformation(
             "package main;\ntype inner struct{inner_key string}\ntype outter struct{outter_key inner}\nfunc test () {test:=outter{outter_key :{inner_key :\"hello\"}}}",
-            "struct inner{\ninner_key: string,\n}\nstruct outter{\noutter_key: inner,\n}\nfn test(){\nlet mut test = outter {\noutter_key: inner {\ninner_key: \"hello\".to_string(),\n},\n};\n}",
+            "struct inner{\npub inner_key: string,\n}\nstruct outter{\npub outter_key: inner,\n}\nfn test(){\nlet mut test = outter {\noutter_key: inner {\ninner_key: \"hello\".to_string(),\n},\n};\n}",
         );
     }
 
@@ -1612,7 +1612,7 @@ mod tests {
     fn transform_implicit_struct_initialisation_in_array_literal() {
         assert_transformation(
             "package main;\ntype inner struct{inner_key string}\nfunc test () {test:=[1]inner{{inner_key :\"hello\"}}}",
-            "struct inner{\ninner_key: string,\n}\nfn test(){\nlet mut test = {\nlet array: [inner; 1] = [inner {\ninner_key: \"hello\".to_string(),\n}];\narray\n};\n}",
+            "struct inner{\npub inner_key: string,\n}\nfn test(){\nlet mut test = {\nlet array: [inner; 1] = [inner {\ninner_key: \"hello\".to_string(),\n}];\narray\n};\n}",
         );
     }
 

@@ -1,6 +1,6 @@
 fn test(){
 pub struct AnonymousStruct1{
-test: bool,
+pub test: bool,
 }
 let mut arr = &[AnonymousStruct1 {
 test: true,

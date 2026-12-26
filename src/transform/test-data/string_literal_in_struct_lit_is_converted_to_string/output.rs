@@ -1,5 +1,5 @@
 pub struct TestStruct{
-name: string,
+pub name: string,
 }
 fn test(){
 let mut person = TestStruct {
