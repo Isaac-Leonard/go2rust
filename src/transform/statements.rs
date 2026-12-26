@@ -89,7 +89,7 @@ pub fn convert_stmt(stmt: &Statement, context: &mut Context, settings: &mut Sett
         }
         Statement::Label(labeled_stmt) => {
             let stmt = convert_stmt(&labeled_stmt.stmt, context, settings);
-            let name = labeled_stmt.name.as_str();
+            let name = transform_ident(&labeled_stmt.name);
             match *labeled_stmt.stmt {
                 Statement::Range(_) | Statement::For(_) => format!("'{name}: {stmt}"),
                 _ => format!("label![{name}];\n{stmt}"),

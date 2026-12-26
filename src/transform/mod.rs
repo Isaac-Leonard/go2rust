@@ -501,19 +501,21 @@ pub fn convert_variable_decl(
 pub fn transform_ident(ident: &Ident) -> String {
     const KEYWORDS: &[&str] = &[
         "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
-        "extern", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut",
-        "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "type",
-        "unsafe", "use", "where", "while", "abstract", "become", "box", "do", "final", "gen",
-        "macro", "override", "priv", "try", "typeof", "unsized", "virtual", "yield",
+        "extern", "fn", "for", "if", "impl", "in", "let", "match", "mod", "move", "mut", "pub",
+        "ref", "return", "self", "Self", "static", "struct", "super", "trait", "type", "unsafe",
+        "use", "where", "while", "abstract", "become", "box", "do", "final", "gen", "macro",
+        "override", "priv", "try", "typeof", "unsized", "virtual", "yield",
     ];
     let name = ident.as_str();
     if KEYWORDS.contains(&name) {
         format!("r#{name}")
     } else {
         match name {
-            "_" => "__".to_string(),
-            name => name.to_string(),
+            "_" => "__",
+            "loop" => "loop_",
+            name => name,
         }
+        .to_string()
     }
 }
 
