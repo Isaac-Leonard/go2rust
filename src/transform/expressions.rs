@@ -665,7 +665,7 @@ fn convert_array_literal(
     };
     let keyed_elements = keyed_elements
         .into_iter()
-        .map(|(key, val)| format!("array.insert({key}, {val});"))
+        .map(|(key, val)| format!("array[{key} as usize] = {val};"))
         .collect::<Vec<_>>()
         .join("\n");
     let arr = if keyed_elements.is_empty() {
