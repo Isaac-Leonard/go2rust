@@ -307,10 +307,14 @@ fn convert_struct_literal(
     // If we can't determine names for fields then we will call `::new` on the struct instead passing the given fields as arguments
     let mut unnamed_fields = false;
     for (i, KeyedElement { key, val }) in values.values.iter().enumerate() {
-        // We really should be checking that this is an identifier but we assume we are converting valid code.
-        let key = key
-            .as_ref()
-            .map(|key| convert_element(key, context, settings).add_to(&mut extras));
+        let key = key.as_ref().map(|key| match key {
+            Element::Expr(Expression::Ident(ident)) => transform_ident(ident),
+            // This is just to give a warning
+            _ => {
+                eprintln!("Warning: Found non identifier key for struct literal");
+                convert_element(key, context, settings).add_to(&mut extras)
+            }
+        });
         let val = match val {
             Element::Expr(expr) => convert_expr(expr, context, settings).add_to(&mut extras),
             Element::LitValue(lit_value) => match &field_types.0.get(i).map(|f| &f.field) {
@@ -573,7 +577,7 @@ fn convert_selector(
     settings: &mut Settings,
 ) -> WithExtraTypeDecls {
     let WithExtraTypeDecls { typ: left, extras } = convert_expr(&selector.x, context, settings);
-    let right = &selector.sel.name;
+    let right = transform_ident(&selector.sel);
     let selector = format!("{left}.{right}");
     WithExtraTypeDecls {
         extras,
