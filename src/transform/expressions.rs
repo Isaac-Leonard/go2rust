@@ -1,4 +1,5 @@
 use gosyn::token::{LitKind, Operator};
+use regex::regex;
 
 use crate::{
     ast::{
@@ -56,8 +57,14 @@ pub fn convert_expr(
         }
         Expression::BasicLit(lit) => WithExtraTypeDecls::single(match lit.kind {
             LitKind::Ident => transform_ident(&Ident::from(lit.value.clone())),
-            LitKind::String if lit.value.starts_with('`') => {
-                format!("r#\"{}\"#", &lit.value[1..(lit.value.len() - 1)])
+            LitKind::String => {
+                let regex = regex!["\\\\u(?<e>[0-9a-fA-F]{4})"];
+                let value = regex.replace_all(&lit.value, "\\u{$e}");
+                if value.starts_with('`') {
+                    format!("r#\"{}\"#", &value[1..(value.len() - 1)])
+                } else {
+                    value.to_string()
+                }
             }
             _ => lit.value.clone(),
         }),
