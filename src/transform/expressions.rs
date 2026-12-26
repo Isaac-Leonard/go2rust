@@ -797,6 +797,7 @@ fn convert_slice(
     };
 
     let mut index = format!("{left}[{index}]");
+    let expected_type = resolve_to_base_type(expected_type.clone(), context.clone()).0;
     if expected_type.is_string() {
         index = format!("{index}.to_string()")
     }
