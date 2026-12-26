@@ -771,10 +771,19 @@ fn convert_slice(
 ) -> WithExtraTypeDecls {
     let mut extras = vec![];
     let left = convert_expr(&slice.left, &GoType::Unknown, context, settings).add_to(&mut extras);
+    let (left_type, left_context) = infer_type_for_expression(&slice.left, context);
+    let left_type = resolve_to_base_type(left_type, left_context).0;
     let index = slice.index.each_ref().map(|index| {
         index
             .as_deref()
             .map(|exp| convert_expr(exp, &GoType::int(), context, settings).add_to(&mut extras))
+            .map(|index| {
+                if left_type.is_string() {
+                    format!("({index} as usize)")
+                } else {
+                    index
+                }
+            })
     });
 
     let index = match index {
