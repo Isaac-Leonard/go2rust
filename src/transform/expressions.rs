@@ -794,8 +794,17 @@ fn convert_index_expr(
 
     let mut extras = vec![];
     let left = convert_expr(&index.left, &GoType::Unknown, context, settings).add_to(&mut extras);
-    let index = convert_expr(&index.index, &GoType::Unknown, context, settings).add_to(&mut extras);
-    let index = format!("{left}[{index}]");
+    let (left_type, left_context) = infer_type_for_expression(&index.left, context);
+    let left_type = resolve_to_base_type(left_type, left_context).0;
+    let mut index_expr =
+        convert_expr(&index.index, &GoType::Unknown, context, settings).add_to(&mut extras);
+    if left_type.is_string() {
+        index_expr = match &*index.index {
+            Expression::Operation(_) => format!("({index_expr}) as usize"),
+            _ => format!("{index_expr} as usize"),
+        }
+    }
+    let index = format!("{left}[{index_expr}]");
     WithExtraTypeDecls { extras, typ: index }
 }
 
