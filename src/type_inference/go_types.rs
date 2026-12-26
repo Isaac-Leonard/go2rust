@@ -40,7 +40,7 @@ impl GoType {
     /// Returns `true` if the go type is [`Basic(Bool)`].
     ///
     /// [`Basic`]: GoType::Basic
-    /// [`Basic`]: Bool::Bool
+    /// [`Bool`]: BasicType::Bool
     #[must_use]
     pub fn is_bool(&self) -> bool {
         matches!(self, Self::Basic(BasicType::Bool))
@@ -48,6 +48,19 @@ impl GoType {
 
     pub fn bool() -> Self {
         Self::Basic(BasicType::Bool)
+    }
+
+    /// Returns `true` if the go type is [`Basic(String)`].
+    ///
+    /// [`Basic`]: GoType::Basic
+    /// [`Bool`]: BasicType::Bool
+    #[must_use]
+    pub fn is_string(&self) -> bool {
+        matches!(self, Self::Basic(BasicType::String))
+    }
+
+    pub fn string() -> Self {
+        Self::Basic(BasicType::String)
     }
 }
 

@@ -17,7 +17,8 @@ use crate::{
     },
     global_data::Settings,
     type_inference::{
-        Context, GoType, ScopeKind, type_assignment::is_iota_generator, type_has_lifetime,
+        Context, GoType, ScopeKind, resolve_to_base_type, type_assignment::is_iota_generator,
+        type_has_lifetime,
     },
 };
 
@@ -394,7 +395,7 @@ pub fn convert_const_decl(
             && let [Expression::Ident(name)] = args.as_slice()
             && name.as_str() == "iota"
         {
-            let func = convert_expr(func, context, settings).add_to(&mut extras);
+            let func = convert_expr(func, &GoType::Unknown, context, settings).add_to(&mut extras);
             let (typ, mut context) = const_decl.specs[0]
                 .typ
                 .clone()
@@ -453,7 +454,9 @@ pub fn convert_const_decl(
                 ""
             };
             let name = transform_ident(name);
-            let value = convert_expr(value, context, settings).add_to(&mut extras);
+            // We don't pass through a proper type here because we don't want string literals to be converted to rust allocated strings if they are constant.
+            let value =
+                convert_expr(value, &GoType::Unknown, context, settings).add_to(&mut extras);
             declarations.push(format!("{pub_decl}const {name}{typ} = {value};"))
         }
     }
@@ -480,11 +483,18 @@ pub fn convert_variable_decl(
     let mut extras = vec![];
     let mut declarations = vec![];
     for spec in &var_decl.specs {
-        let typ = if let Some(typ) = &spec.typ {
-            convert_unnamed_type(typ, context, settings, false).add_to(&mut extras)
+        // TODO fix this
+        let (typ, expected_type) = if let Some(typ) = &spec.typ {
+            (
+                convert_unnamed_type(typ, context, settings, false).add_to(&mut extras),
+                resolve_to_base_type(GoType::Declared(typ.clone()), context.clone()),
+            )
         } else {
             let (typ, mut context) = context.get_variable_or_unknown(spec.name[0].as_str());
-            convert_go_type(typ, &mut context, settings).add_to(&mut extras)
+            (
+                convert_go_type(typ.clone(), &mut context, settings).add_to(&mut extras),
+                resolve_to_base_type(typ, context),
+            )
         };
         let typ = format!(": {typ}");
         if spec.values.is_empty() {
@@ -509,8 +519,12 @@ pub fn convert_variable_decl(
                 } else {
                     ""
                 };
+                let (expected_type, expected_context) =
+                    context.get_variable_or_unknown(name.as_str());
+                let expected_type = resolve_to_base_type(expected_type, expected_context).0;
                 let name = transform_ident(name);
-                let value = convert_expr(value, context, settings).add_to(&mut extras);
+                let value =
+                    convert_expr(value, &expected_type, context, settings).add_to(&mut extras);
                 let rust_decl = if global {
                     format!("{pub_decl}static mut {name}{typ} = {value};")
                 } else {
@@ -1052,7 +1066,7 @@ mod tests {
     fn transform_map_literal_with_elements() {
         assert_transformation(
             "package main;\nfunc test (){map[string]int{\"first\":1,\"second\":2}}",
-            "fn test(){\n{\nlet mut map = HashMap::<string, int>::new();\nmap.insert(\"first\", 1);\nmap.insert(\"second\", 2);\nmap\n}\n}",
+            "fn test(){\n{\nlet mut map = HashMap::<string, int>::new();\nmap.insert(\"first\".to_string(), 1);\nmap.insert(\"second\".to_string(), 2);\nmap\n}\n}",
         );
     }
 
@@ -1574,7 +1588,7 @@ mod tests {
     fn transform_nested_struct_initialisation() {
         assert_transformation(
             "package main;\ntype inner struct{inner_key string}\ntype outter struct{outter_key inner}\nfunc test () {test:=outter{outter_key :{inner_key :\"hello\"}}}",
-            "struct inner{\ninner_key: string,\n}\nstruct outter{\noutter_key: inner,\n}\nfn test(){\nlet mut test = outter {\noutter_key: inner {\ninner_key: \"hello\",\n},\n};\n}",
+            "struct inner{\ninner_key: string,\n}\nstruct outter{\noutter_key: inner,\n}\nfn test(){\nlet mut test = outter {\noutter_key: inner {\ninner_key: \"hello\".to_string(),\n},\n};\n}",
         );
     }
 
@@ -1582,7 +1596,7 @@ mod tests {
     fn transform_implicit_struct_initialisation_in_array_literal() {
         assert_transformation(
             "package main;\ntype inner struct{inner_key string}\nfunc test () {test:=[1]inner{{inner_key :\"hello\"}}}",
-            "struct inner{\ninner_key: string,\n}\nfn test(){\nlet mut test = {\nlet array: [inner; 1] = [inner {\ninner_key: \"hello\",\n}];\narray\n};\n}",
+            "struct inner{\ninner_key: string,\n}\nfn test(){\nlet mut test = {\nlet array: [inner; 1] = [inner {\ninner_key: \"hello\".to_string(),\n}];\narray\n};\n}",
         );
     }
 

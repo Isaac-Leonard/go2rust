@@ -7,7 +7,9 @@ use crate::{
     },
     global_data::Settings,
     transform::{expressions::convert_call, transform_ident},
-    type_inference::{BasicType, Context, GoType, ScopeKind, infer_type_for_expression},
+    type_inference::{
+        BasicType, Context, GoType, ScopeKind, infer_type_for_expression, resolve_to_base_type,
+    },
 };
 
 use super::{
@@ -22,7 +24,7 @@ pub fn convert_stmt(
     transform_context: &TransformContext,
 ) -> String {
     match stmt {
-        Statement::Expr(expr) => convert_expr(&expr.expr, context, settings).typ,
+        Statement::Expr(expr) => convert_expr(&expr.expr, &GoType::Unknown, context, settings).typ,
         Statement::Block(block) => convert_block_stmt(
             block,
             &mut context.next_scope().unwrap(),
@@ -35,15 +37,32 @@ pub fn convert_stmt(
         Statement::Assign(assign) => {
             let mut extras = vec![];
             // TODO We need to fix this to evaluate everything in the correct order.
-            let left = assign
+            let (left, expected_types) = assign
                 .left
                 .iter()
-                .map(|expr| convert_expr(expr, context, settings).add_to(&mut extras))
-                .collect::<Vec<_>>();
+                .map(|expr| {
+                    (
+                        convert_expr(expr, &GoType::Unknown, context, settings).add_to(&mut extras),
+                        infer_type_for_expression(expr, context),
+                    )
+                })
+                .collect::<(Vec<_>, Vec<_>)>();
             let right = assign
                 .right
                 .iter()
-                .map(|expr| convert_expr(expr, context, settings).add_to(&mut extras))
+                .enumerate()
+                .map(|(i, expr)| {
+                    convert_expr(
+                        expr,
+                        expected_types
+                            .get(i)
+                            .map(|x| &x.0)
+                            .unwrap_or(&GoType::Unknown),
+                        context,
+                        settings,
+                    )
+                    .add_to(&mut extras)
+                })
                 .collect::<Vec<_>>();
             let left = if left.len() == 1 {
                 left[0].clone()
@@ -87,7 +106,7 @@ pub fn convert_stmt(
             format!("std::thread::spawn(|| {call})")
         }
         Statement::IncDec(inc_dec_stmt) => {
-            let exp = convert_expr(&inc_dec_stmt.expr, context, settings).typ;
+            let exp = convert_expr(&inc_dec_stmt.expr, &GoType::int(), context, settings).typ;
             match inc_dec_stmt.op {
                 Operator::Inc => format!("{exp} += 1"),
                 Operator::Dec => format!("{exp} -= 1"),
@@ -99,8 +118,11 @@ pub fn convert_stmt(
         }
         Statement::Send(send_stmt) => {
             let mut extras = vec![];
-            let expr = convert_expr(&send_stmt.chan, context, settings).add_to(&mut extras);
-            let value = convert_expr(&send_stmt.value, context, settings).add_to(&mut extras);
+            let expr = convert_expr(&send_stmt.chan, &GoType::Unknown, context, settings)
+                .add_to(&mut extras);
+            // TODO Infer type here
+            let value = convert_expr(&send_stmt.value, &GoType::Unknown, context, settings)
+                .add_to(&mut extras);
             format!("{expr}.send({value})")
         }
         Statement::Label(labeled_stmt) => {
@@ -168,8 +190,13 @@ fn convert_expr_switch_stmt(
         let tag = switch
             .tag
             .as_ref()
-            .map(|expr| convert_expr(expr, context, settings).add_to(&mut extras))
+            .map(|expr| convert_expr(expr, &GoType::Unknown, context, settings).add_to(&mut extras))
             .unwrap_or_else(|| "true".to_string());
+        let expected_type = if let Some(tag) = &switch.tag {
+            infer_type_for_expression(tag, context).0
+        } else {
+            GoType::bool()
+        };
         let mut cases = vec![];
         for case in &switch.block.body {
             let context = &mut context.next_scope().unwrap();
@@ -177,7 +204,10 @@ fn convert_expr_switch_stmt(
             let conditions = case
                 .list
                 .iter()
-                .map(|cond| convert_expr(cond, context, settings).add_to(&mut extras))
+                .map(|cond| {
+                    convert_expr(cond, &expected_type, context, settings).add_to(&mut extras)
+                })
+                // TODO do we need to set tag once so it's not reevaluated for each condition?
                 .map(|cond| format!("({cond}) == {tag}"))
                 .collect::<Vec<_>>()
                 .join(" || ");
@@ -198,7 +228,8 @@ fn convert_expr_switch_stmt(
     } else {
         // Unwrap is safe here as we have already checked that tag exists when checking if we should convert to an if statement or not.
         let tag = switch.tag.as_ref().unwrap();
-        let tag = convert_expr(tag, context, settings).add_to(&mut extras);
+        let expected_type = infer_type_for_expression(tag, context).0;
+        let tag = convert_expr(tag, &GoType::Unknown, context, settings).add_to(&mut extras);
         let mut cases = vec![];
         for case in &switch.block.body {
             let context = &mut context.next_scope().unwrap();
@@ -206,7 +237,9 @@ fn convert_expr_switch_stmt(
             let conditions = case
                 .list
                 .iter()
-                .map(|cond| convert_expr(cond, context, settings).add_to(&mut extras))
+                .map(|cond| {
+                    convert_expr(cond, &expected_type, context, settings).add_to(&mut extras)
+                })
                 .collect::<Vec<_>>()
                 .join(" | ");
             let block = case
@@ -247,7 +280,7 @@ fn convert_type_switch_stmt(
         .init
         .as_ref()
         .map(|init| convert_stmt(init, context, settings, transform_context));
-    let tag = convert_expr(&switch.tag, context, settings).add_to(&mut extras);
+    let tag = convert_expr(&switch.tag, &GoType::Unknown, context, settings).add_to(&mut extras);
     let mut cases = vec![];
     for case in &switch.block.body {
         let conditions = case
@@ -342,16 +375,29 @@ fn convert_short_variable_decl(
     settings: &mut Settings,
 ) -> String {
     let mut extras = vec![];
-    let names = decl
+    let (names, expected_types) = decl
         .name
         .iter()
-        .map(transform_ident)
-        .map(|name| format!("mut {name}"))
-        .collect::<Vec<_>>();
+        .map(|name| {
+            let (expected_type, context) = context.get_variable_or_unknown(name.as_str());
+            let expected_type = resolve_to_base_type(expected_type, context).0;
+            let name = transform_ident(name);
+            (format!("mut {name}"), expected_type)
+        })
+        .collect::<(Vec<_>, Vec<_>)>();
     let values = decl
         .values
         .iter()
-        .map(|value| convert_expr(value, context, settings).add_to(&mut extras))
+        .enumerate()
+        .map(|(i, value)| {
+            convert_expr(
+                value,
+                expected_types.get(i).unwrap_or(&GoType::Unknown),
+                context,
+                settings,
+            )
+            .add_to(&mut extras)
+        })
         .collect::<Vec<_>>();
 
     let names = match names.as_slice() {
@@ -385,7 +431,8 @@ fn convert_short_variable_decl_as_pattern(
 ) -> String {
     let mut extras = vec![];
     let names = decl.name.iter().map(transform_ident).collect::<Vec<_>>();
-    let value = convert_expr(&decl.values[0], context, settings).add_to(&mut extras);
+    let value =
+        convert_expr(&decl.values[0], &GoType::Unknown, context, settings).add_to(&mut extras);
     let names = match names.as_slice() {
         [name] => name.clone(),
         names => {
@@ -406,7 +453,8 @@ fn convert_range_stmt(
     transform_context: &TransformContext,
 ) -> String {
     let mut extras = vec![];
-    let expr = convert_expr(&range_stmt.expr, context, settings).add_to(&mut extras);
+    let expr =
+        convert_expr(&range_stmt.expr, &GoType::Unknown, context, settings).add_to(&mut extras);
     let expr = match infer_type_for_expression(&range_stmt.expr, context).0 {
         GoType::Basic(BasicType::Int) => {
             format!("0..{expr}")
@@ -415,15 +463,17 @@ fn convert_range_stmt(
     };
     let context = &mut context.next_scope().unwrap();
     assert_eq!(context.scope.borrow().kind, ScopeKind::Range);
+    // TODO infer types for these correctly
+    // TODO using the infered types, make the range expr match them where possible such as by adding `expr.iter().enumerate()` to the end.
     let key = range_stmt
         .key
         .as_ref()
-        .map(|key| convert_expr(key, context, settings).add_to(&mut extras));
+        .map(|key| convert_expr(key, &GoType::Unknown, context, settings).add_to(&mut extras));
 
     let val = range_stmt
         .value
         .as_ref()
-        .map(|val| convert_expr(val, context, settings).add_to(&mut extras));
+        .map(|val| convert_expr(val, &GoType::Unknown, context, settings).add_to(&mut extras));
     let decl = match (key, val) {
         (Some(key), Some(val)) => format!("({key}, {val})"),
         (Some(var), None) | (None, Some(var)) => var,
@@ -490,7 +540,7 @@ fn convert_if_stmt(
     } else {
         None
     };
-    let cond = convert_expr(&if_stmt.cond, context, settings).add_to(&mut extras);
+    let cond = convert_expr(&if_stmt.cond, &GoType::bool(), context, settings).add_to(&mut extras);
     let body = convert_block_stmt(
         &if_stmt.body,
         &mut context.next_scope().unwrap(),
@@ -550,13 +600,17 @@ fn transform_return_statement(
             },
         },
         [expr] => {
-            let expr = convert_expr(expr, context, settings).add_to(&mut extras);
+            // TODO Infer type here
+            let expr = convert_expr(expr, &GoType::Unknown, context, settings).add_to(&mut extras);
             format!("return {expr};")
         }
         exprs => {
             let exprs = exprs
                 .iter()
-                .map(|expr| convert_expr(expr, context, settings).add_to(&mut extras))
+                // TODO And here
+                .map(|expr| {
+                    convert_expr(expr, &GoType::Unknown, context, settings).add_to(&mut extras)
+                })
                 .collect::<Vec<_>>()
                 .join(", ");
             format!("return ({exprs});")
