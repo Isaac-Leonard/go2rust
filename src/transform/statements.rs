@@ -82,7 +82,10 @@ pub fn convert_stmt(stmt: &Statement, context: &mut Context, settings: &mut Sett
         Statement::Label(labeled_stmt) => {
             let stmt = convert_stmt(&labeled_stmt.stmt, context, settings);
             let name = labeled_stmt.name.as_str();
-            format!("'{name}: {stmt}")
+            match *labeled_stmt.stmt {
+                Statement::Range(_) | Statement::For(_) => format!("'{name}: {stmt}"),
+                _ => format!("label![{name}];\n{stmt}"),
+            }
         }
     }
 }
@@ -454,22 +457,18 @@ fn convert_if_stmt(if_stmt: &IfStmt, context: &mut Context, settings: &mut Setti
 }
 
 fn convert_branch_stmt(branch: &BranchStmt, settings: &mut Settings) -> String {
-    let label = branch
-        .ident
-        .as_ref()
-        .map(|label| format!(" '{}", transform_ident(label)))
-        .unwrap_or_default();
+    let label = branch.ident.as_ref().map(transform_ident);
     let control_flow = match &branch.key {
         Keyword::Continue => "continue",
         Keyword::Break => "break",
         Keyword::Goto => {
             eprint!("Warning: Cannot convert goto statements, inserting stub macro instead");
             // Return early here due to macro invocation instead of normal control flow construct.
-            return format!("goto![{label}]");
+            return format!("goto![{}]", label.unwrap());
         }
         other => panic!("Unexpected keyword {other:?} found in branch statement"),
     };
-
+    let label = label.map(|label| format!(" '{label}")).unwrap_or_default();
     format!("{control_flow}{label};")
 }
 
