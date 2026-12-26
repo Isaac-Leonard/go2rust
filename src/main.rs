@@ -32,6 +32,7 @@ fn main() {
             .iter()
             .filter_map(|p| p.canonicalize().ok())
             .collect(),
+        cli.go_stdlib,
     );
     let mut ast = match parse_project(cli.input.clone(), &mut settings) {
         Ok(ast) => ast,

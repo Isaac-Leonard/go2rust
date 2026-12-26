@@ -20,6 +20,7 @@ use crate::{
         Context, GoType, ScopeKind, resolve_to_base_type, type_assignment::is_iota_generator,
         type_has_lifetime,
     },
+    utils::copy_dir_all,
 };
 
 pub fn convert_project(
@@ -30,11 +31,18 @@ pub fn convert_project(
     settings: &mut Settings,
 ) -> Result<(), String> {
     assert_eq!(context.scope.borrow().kind, ScopeKind::Universe);
-    std::fs::write(
-        output_path.join("Cargo.toml"),
-        "[package]\nname = \"transformed_go\"\nversion = \"0.0.1\"\n",
-    )
-    .unwrap();
+
+    if let Some(go_stdlib) = &settings.go_stdlib {
+        copy_dir_all(go_stdlib, output_path.join("go_stdlib")).unwrap();
+    };
+
+    let package_content = if settings.go_stdlib.is_some() {
+        "[workspace]\nmembers = [\"go_stdlib\"]\n[package]\nname = \"transformed_go\"\nversion = \"0.0.1\"\nedition = \"2024\"\n[dependencies]\ngo_stdlib = { \"path\" = \"./go_stdlib\" }\n"
+    } else {
+        "[package]\nname = \"transformed_go\"\nversion = \"0.0.1\"\nedition = \"2024\"\n"
+    };
+    std::fs::write(output_path.join("Cargo.toml"), package_content).unwrap();
+
     let output_path = output_path.join("src");
     std::fs::create_dir(&output_path).unwrap();
     for (path, package) in program {
@@ -129,8 +137,12 @@ pub fn convert_source(
         .iter()
         .map(|decl| convert_decl(decl, context, settings))
         .collect::<Result<Vec<_>, _>>()?;
+    let mut source = declarations.join("\n");
 
-    Ok(declarations.join("\n"))
+    if settings.go_stdlib.is_some() {
+        source = format!("use go_stdlib::*;\n{source}");
+    }
+    Ok(source)
 }
 
 fn convert_import(import: &Import, _context: &mut Context) -> Result<String, String> {
