@@ -123,6 +123,8 @@ pub fn convert_file(
     eprintln!("Transforming file {}", file.path.to_string_lossy());
     assert_eq!(context.scope.borrow().kind, ScopeKind::File);
     let content = convert_source(file, context, settings)?;
+    // We insert this here because we don't want to put it in if we're converting a single file.
+    let content = format!("use super::*;\n\n{content}");
     write(content)
 }
 
