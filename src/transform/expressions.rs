@@ -56,6 +56,9 @@ pub fn convert_expr(
         }
         Expression::BasicLit(lit) => WithExtraTypeDecls::single(match lit.kind {
             LitKind::Ident => transform_ident(&Ident::from(lit.value.clone())),
+            LitKind::String if lit.value.starts_with('`') => {
+                format!("r#\"{}\"#", &lit.value[1..(lit.value.len() - 1)])
+            }
             _ => lit.value.clone(),
         }),
         Expression::Paren(expr) => {
