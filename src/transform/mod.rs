@@ -567,6 +567,10 @@ mod tests {
 
     use gosyn::Parser;
 
+    use crate::hooks::apply::pre;
+    use crate::hooks::pre::{
+        replace_make_with_default, return_slice_to_vec, transform_switches_with_fallthrough_to_if,
+    };
     use crate::type_inference::scope_resolution::find_idents_in_file;
     use crate::type_inference::type_assignment::infer_types_for_file;
     use crate::{Context, global_data::Settings, transform::convert_source, type_inference::Scope};
@@ -1639,11 +1643,21 @@ mod tests {
         for dir in std::fs::read_dir(root).unwrap() {
             let dir = dir.unwrap();
             let mut parser = Parser::from_file(dir.path().join("input.go")).unwrap();
-            let file = parser
+            let mut file = parser
                 .parse_file()
                 .inspect_err(|e| eprintln!("{e:?}"))
                 .unwrap()
                 .into();
+            let scope = Rc::new(RefCell::new(Scope::new_universe()));
+            find_idents_in_file(&file, &mut scope.borrow_mut());
+            let hooks = pre::Hooks {
+                types: vec![],
+                func_types: vec![&return_slice_to_vec],
+                statements: vec![&transform_switches_with_fallthrough_to_if],
+                expressions: vec![&replace_make_with_default],
+            };
+
+            pre::apply_to_file(&mut file, &mut Context::new(scope.clone()), &hooks);
             let scope = Rc::new(RefCell::new(Scope::new_universe()));
             find_idents_in_file(&file, &mut scope.borrow_mut());
             infer_types_for_file(

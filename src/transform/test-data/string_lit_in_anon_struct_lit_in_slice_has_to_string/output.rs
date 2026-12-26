@@ -1,0 +1,8 @@
+fn test(){
+pub struct AnonymousStruct1{
+want: string,
+}
+let mut tests = &[AnonymousStruct1 {
+want: "0123456789".to_string(),
+}];
+}

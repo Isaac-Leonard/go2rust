@@ -659,8 +659,7 @@ fn convert_slice_literal(
     let expected_type = Type::Name(NameType::Ident(Ident {
         name: el_type.clone(),
     }));
-    let expected_go_type =
-        resolve_to_base_type(GoType::Declared(expected_type.clone()), context.clone()).0;
+    let expected_go_type = GoType::Declared(expected_type.clone());
     let mut elements = vec![];
     for KeyedElement { key, val } in &val.values {
         if key.is_some() {

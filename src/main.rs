@@ -18,7 +18,6 @@ use hooks::{
     apply::pre,
     pre::{
         replace_make_with_default, return_slice_to_vec, transform_switches_with_fallthrough_to_if,
-        upper_case_string_types,
     },
 };
 use package::parse_project;
@@ -45,7 +44,7 @@ fn main() {
     let scope = Rc::new(RefCell::new(Scope::new_universe()));
     find_scopes_in_program(&ast, &mut scope.borrow_mut());
     let hooks = pre::Hooks {
-        types: vec![&upper_case_string_types],
+        types: vec![],
         func_types: vec![&return_slice_to_vec],
         statements: vec![&transform_switches_with_fallthrough_to_if],
         expressions: vec![&replace_make_with_default],
