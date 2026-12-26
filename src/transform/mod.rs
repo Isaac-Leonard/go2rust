@@ -785,7 +785,7 @@ mod tests {
     fn transform_func_with_multi_assign_statement() {
         assert_transformation(
             "package main;\nfunc test (){a, b=c, d}",
-            "fn test(){\na = c;\nb = d\n}",
+            "fn test(){\n(a, b) = (c, d)\n}",
         );
     }
 

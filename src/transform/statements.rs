@@ -35,12 +35,20 @@ pub fn convert_stmt(stmt: &Statement, context: &mut Context, settings: &mut Sett
                 .iter()
                 .map(|expr| convert_expr(expr, context, settings).add_to(&mut extras))
                 .collect::<Vec<_>>();
+            let left = if left.len() == 1 {
+                left[0].clone()
+            } else {
+                let left = left.join(", ");
+                format!("({left})")
+            };
             let op: &str = assign.op.into();
-            left.into_iter()
-                .zip(right)
-                .map(|(left, right)| format!("{left} {op} {right}"))
-                .collect::<Vec<_>>()
-                .join(";\n")
+            let right = if right.len() == 1 {
+                right[0].clone()
+            } else {
+                let right = right.join(", ");
+                format!("({right})")
+            };
+            format!("{left} {op} {right}")
         }
         Statement::Declaration(decl) => match decl {
             DeclStmt::Type(typ_decl) => convert_type_decl(typ_decl, context, settings),
