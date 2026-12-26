@@ -78,7 +78,7 @@ impl Context {
     /// Returns the next subscope expected by the program.
     pub fn next_scope(&mut self) -> Option<Self> {
         let mut parents = self.parents.clone();
-        parents.push(self.scope.clone());
+        parents.insert(0, self.scope.clone());
         let new_context = Self {
             scope: self
                 .scope
