@@ -58,12 +58,23 @@ pub fn convert_expr(
         Expression::BasicLit(lit) => WithExtraTypeDecls::single(match lit.kind {
             LitKind::Ident => transform_ident(&Ident::from(lit.value.clone())),
             LitKind::String => {
-                let regex = regex!["\\\\u(?<e>[0-9a-fA-F]{4})"];
-                let value = regex.replace_all(&lit.value, "\\u{$e}");
-                if value.starts_with('`') {
-                    format!("r#\"{}\"#", &value[1..(value.len() - 1)])
+                let lit = &lit.value;
+                let unicode_escape_regex = regex!["\\\\u(?<e>[0-9a-fA-F]{4})"];
+                let lit = unicode_escape_regex.replace_all(&lit, "\\u{$e}");
+                // Go performs this conversion implicitly but rust raises an error instead, to stay consistant with rust we perform this conversion but give a warning.
+                let hex_escape_regex = regex!["\\\\x(([8-9a-fA-F][0-9a-fA-F])|(7[7-9a-fA-F]))"];
+                // TODO see if we can skip this match and get a bool from the replace function in future so we don't duplicate work.
+                if hex_escape_regex.is_match(&lit) {
+                    eprintln!(
+                        "Warning: converting invalid hex escapes to the unicode replacement character."
+                    )
+                }
+                let lit = hex_escape_regex.replace_all(&lit, "\\u{fffd}");
+
+                if lit.starts_with('`') {
+                    format!("r#\"{}\"#", &lit[1..(lit.len() - 1)])
                 } else {
-                    value.to_string()
+                    lit.to_string()
                 }
             }
             _ => lit.value.clone(),
