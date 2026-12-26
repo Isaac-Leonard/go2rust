@@ -812,7 +812,14 @@ fn convert_slice(
     let index = slice.index.each_ref().map(|index| {
         index
             .as_deref()
-            .map(|exp| convert_expr(exp, &GoType::int(), context, settings).add_to(&mut extras))
+            .map(|exp| {
+                let index =
+                    convert_expr(exp, &GoType::int(), context, settings).add_to(&mut extras);
+                match exp {
+                    Expression::Operation(_) => format!("({index})"),
+                    _ => index,
+                }
+            })
             .map(|index| {
                 if left_type.is_string() {
                     format!("({index} as usize)")
