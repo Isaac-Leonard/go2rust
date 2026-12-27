@@ -188,9 +188,10 @@ pub fn convert_call(
         // unimplemented!("Cannot flatten rest arguments yet");
     }
 
-    let (func_type, _func_context) = infer_type_for_expression(&call.func, context);
+    let (func_type, func_context) = infer_type_for_expression(&call.func, context);
+    let func_type = resolve_to_base_type(func_type, func_context).0;
     let expected_param_types = match func_type {
-        GoType::Function(func_type) => func_type
+        GoType::Function(func_type) | GoType::Declared(Type::Function(func_type)) => func_type
             .params
             .iter()
             .flat_map(|param| match param.identifiers.len() {
