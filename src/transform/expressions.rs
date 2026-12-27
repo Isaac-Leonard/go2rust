@@ -38,19 +38,34 @@ pub fn convert_expr(
                 .y
                 .as_ref()
                 .map(|y| convert_expr(y, &GoType::Unknown, context, settings).add_to(&mut extras));
-            let op: &str = match op.op {
+            let operator: &str = match op.op {
                 Operator::AndNot => "&!",
                 Operator::Xor if y.is_none() => "!",
                 op => op.into(),
             };
             let operation = match y {
-                Some(y) => format!("{x} {op} {y}"),
+                Some(y) => {
+                    let (left_type, left_context) = infer_type_for_expression(&op.x, context);
+                    let left_type = resolve_to_base_type(left_type, left_context).0;
+                    let (right_type, right_context) =
+                        infer_type_for_expression(op.y.as_ref().unwrap(), context);
+                    let right_type = resolve_to_base_type(right_type, right_context).0;
+                    if left_type == right_type {
+                        format!("{x} {operator} {y}")
+                    } else if left_type.is_int() && right_type.is_char() {
+                        format!("{x} as u32 {operator} {y} as u32")
+                    } else if left_type.is_char() && right_type.is_int() {
+                        format!("{x} as u32 {operator} {y} as u32")
+                    } else {
+                        format!("{x} {operator} {y}")
+                    }
+                }
                 None => {
                     // We need to handle channel operations
-                    if op == "<-" {
+                    if operator == "<-" {
                         format!("{x}.recv()")
                     } else {
-                        format!("{op}{x}")
+                        format!("{operator}{x}")
                     }
                 }
             };
@@ -835,11 +850,16 @@ fn convert_index_expr(
     let left_type = resolve_to_base_type(left_type, left_context).0;
     let index_expr =
         convert_expr(&index.index, &GoType::Unknown, context, settings).add_to(&mut extras);
+    let index_expr = match &*index.index {
+        Expression::Operation(_) => format!("({index_expr}) as usize"),
+        Expression::BasicLit(lit) if lit.kind == LitKind::Integer => index_expr,
+        Expression::BasicLit(lit) if lit.kind == LitKind::Integer => {
+            // `char` does not implement `From` for any other integer types it seems so we must do this ourselves.
+            format!("{index_expr} as u32 as usize")
+        }
+        _ => format!("{index_expr} as usize"),
+    };
     let index = if left_type.is_string() {
-        let index_expr = match &*index.index {
-            Expression::Operation(_) => format!("({index_expr}) as usize"),
-            _ => format!("{index_expr} as usize"),
-        };
         format!("{left}.chars().nth({index_expr}).unwrap()")
     } else {
         format!("{left}[{index_expr}]")
@@ -858,23 +878,20 @@ fn convert_slice(
     let (left_type, left_context) = infer_type_for_expression(&slice.left, context);
     let left_type = resolve_to_base_type(left_type, left_context).0;
     let index = slice.index.each_ref().map(|index| {
-        index
-            .as_deref()
-            .map(|exp| {
-                let index =
-                    convert_expr(exp, &GoType::int(), context, settings).add_to(&mut extras);
-                match exp {
-                    Expression::Operation(_) => format!("({index})"),
-                    _ => index,
+        index.as_deref().map(|exp| {
+            let index = convert_expr(exp, &GoType::int(), context, settings).add_to(&mut extras);
+            // TODO perform more analysis here to determine when we don't need to do the cast as it is ugly to have everywhere.
+            // This will require fleshing out the types and functions in the standard library properly.
+            match exp {
+                Expression::Operation(_) => format!("({index}) as usize"),
+                Expression::BasicLit(lit) if lit.kind == LitKind::Integer => index,
+                Expression::BasicLit(lit) if lit.kind == LitKind::Integer => {
+                    // `char` does not implement `From` for any other integer types it seems so we must do this ourselves.
+                    format!("{index} as u32 as usize")
                 }
-            })
-            .map(|index| {
-                if left_type.is_string() {
-                    format!("({index} as usize)")
-                } else {
-                    index
-                }
-            })
+                _ => format!("{index} as usize"),
+            }
+        })
     });
 
     let index = match index {

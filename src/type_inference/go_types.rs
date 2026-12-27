@@ -2,7 +2,7 @@ use crate::ast::{FuncType, Type, TypeElem};
 
 // TODO Figure out what we want this to actually represent
 // And furthermore how we want to represent types that are declared and infered.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum GoType {
     Basic(BasicType),
     Function(FuncType),
@@ -61,6 +61,19 @@ impl GoType {
 
     pub fn string() -> Self {
         Self::Basic(BasicType::String)
+    }
+
+    /// Returns `true` if the go type is [`Basic(Char)`].
+    ///
+    /// [`Basic`]: GoType::Basic
+    /// [`Char`]: BasicType::Char
+    #[must_use]
+    pub fn is_char(&self) -> bool {
+        matches!(self, Self::Basic(BasicType::Char))
+    }
+
+    pub fn char() -> Self {
+        Self::Basic(BasicType::Char)
     }
 }
 

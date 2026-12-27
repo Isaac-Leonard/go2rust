@@ -129,9 +129,7 @@ impl Scope {
             types: HashMap::new(),
             variables: HashMap::new(),
             sub_scopes: vec![],
-            // We just do file here because we only process single files currently.
-            // TODO Fix this.
-            kind: ScopeKind::File,
+            kind: ScopeKind::Package,
             package: Arc::from(name),
         };
         let sub_scope = Rc::new(RefCell::new(scope));

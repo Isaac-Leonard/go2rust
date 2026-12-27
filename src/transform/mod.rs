@@ -74,7 +74,7 @@ pub fn convert_package(
     path: &PathBuf,
     settings: &mut Settings,
 ) -> Result<(), String> {
-    assert_eq!(context.scope.borrow().kind, ScopeKind::File);
+    assert_eq!(context.scope.borrow().kind, ScopeKind::Package);
     let files = package.files.iter().map(|p| {
         p.path
             .file_name()
@@ -992,7 +992,7 @@ mod tests {
     fn transform_index_after_call() {
         assert_transformation(
             "package main;\nfunc test (){get_array()[index]}",
-            "fn test(){\nget_array()[index]\n}",
+            "fn test(){\nget_array()[index as usize]\n}",
         );
     }
 
