@@ -831,13 +831,15 @@ fn convert_index_expr(
     let left_type = resolve_to_base_type(left_type, left_context).0;
     let mut index_expr =
         convert_expr(&index.index, &GoType::Unknown, context, settings).add_to(&mut extras);
-    if left_type.is_string() {
-        index_expr = match &*index.index {
+    let index = if left_type.is_string() {
+        let index_expr = match &*index.index {
             Expression::Operation(_) => format!("({index_expr}) as usize"),
             _ => format!("{index_expr} as usize"),
-        }
-    }
-    let index = format!("{left}[{index_expr}]");
+        };
+        format!("{left}.chars().nth({index_expr}).unwrap()")
+    } else {
+        format!("{left}[{index_expr}]")
+    };
     WithExtraTypeDecls { extras, typ: index }
 }
 
