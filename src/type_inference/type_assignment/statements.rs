@@ -141,6 +141,7 @@ fn infer_types_in_range_statement(range_stmt: &RangeStmt, context: &mut Context)
         // We duplicate the type for range expression types that can only have one iterator and trust that only one iteration variable is present.
         let (key, value) = match range_type {
             GoType::Basic(BasicType::Int) => (GoType::int(), GoType::int()),
+            GoType::Basic(BasicType::String) => (GoType::int(), GoType::char()),
             GoType::Function(func_type) => (GoType::Unknown, GoType::Unknown),
             GoType::Declared(Type::Map(map)) => ((*map.key).into(), (*map.val).into()),
             GoType::Declared(
