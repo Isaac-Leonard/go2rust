@@ -75,14 +75,18 @@ pub fn convert_package(
     settings: &mut Settings,
 ) -> Result<(), String> {
     assert_eq!(context.scope.borrow().kind, ScopeKind::Package);
-    let files = package.files.iter().map(|p| {
-        p.path
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .trim_suffix(".go")
-            .to_string()
-    });
+    let files = package
+        .files
+        .iter()
+        .map(|p| {
+            p.path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .trim_suffix(".go")
+                .to_string()
+        })
+        .map(|module| transform_ident(&Ident { name: module }));
     let mods = files
         .clone()
         .map(|module| format!("mod {module};"))
@@ -148,8 +152,8 @@ pub fn convert_source(
 }
 
 fn convert_import(import: &Import, _context: &mut Context) -> Result<String, String> {
-    let name = (import.name.as_ref().map(|i| i.name.as_str()))
-        .or_else(|| import.path.value.split('/').next_back());
+    let name = (import.name.as_ref().map(transform_ident))
+        .or_else(|| (import.path.value.split('/').next_back()).map(str::to_string));
     if let Some(name) = name {
         Ok(format!("use {name}::*;"))
     } else {
