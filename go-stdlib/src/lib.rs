@@ -14,18 +14,12 @@ pub type uint64 = u64;
 
 pub type map<K, V> = std::collections::HashMap<K, V>;
 
-pub trait Length {
-    fn len(&self) -> isize;
-}
-
 pub fn len<T: Length>(item: T) -> isize {
     item.len()
 }
 
-impl Length for str {
-    fn len(&self) -> isize {
-        str::len(self) as isize
-    }
+pub trait Length {
+    fn len(&self) -> isize;
 }
 
 impl Length for String {
@@ -34,7 +28,13 @@ impl Length for String {
     }
 }
 
-impl<T> Length for [T] {
+impl Length for &str {
+    fn len(&self) -> isize {
+        str::len(self) as isize
+    }
+}
+
+impl<T> Length for &[T] {
     fn len(&self) -> isize {
         <[T]>::len(self) as isize
     }
@@ -75,5 +75,26 @@ impl<T> Clear for Vec<T> {
 impl<K, V> Clear for map<K, V> {
     fn clear(&mut self) {
         map::clear(self)
+    }
+}
+
+#[cfg(test)]
+pub mod test {
+    use crate::len;
+
+    #[test]
+    fn len_can_take_the_right_types() {
+        len("hello");
+        len(&"hello");
+        len(&&"hello");
+        len("hello".to_string());
+        len(&"hello".to_string());
+        len(&&"hello".to_string());
+        len(vec![0]);
+        len(&vec![0]);
+        len(&&vec![0]);
+        len([0].as_slice());
+        len(&[0].as_slice());
+        len(&&&[0].as_slice());
     }
 }
