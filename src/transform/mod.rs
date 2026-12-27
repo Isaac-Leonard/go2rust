@@ -235,7 +235,7 @@ fn convert_function(func: &FuncDecl, context: &mut Context, settings: &mut Setti
                 "Reciever types can only be a defined type or pointer to a defined type"
             ),
         };
-        let recv_type = convert_unnamed_type(recv_type, context, settings, false).typ;
+        let recv_type = convert_unnamed_type(recv_type, context, settings, false, false).typ;
         format!("impl {lifetime}{recv_type}{lifetime} {{\n{func}\n}}")
     } else {
         func
@@ -272,7 +272,8 @@ pub fn convert_function_signature(
 
     let mut params = vec![];
     for param in &func.params {
-        let typ = convert_unnamed_type(&param.typ, context, settings, infered).add_to(&mut extras);
+        let typ =
+            convert_unnamed_type(&param.typ, context, settings, infered, false).add_to(&mut extras);
 
         match param.identifiers.as_slice() {
             [] => {
@@ -317,7 +318,8 @@ pub fn convert_function_signature(
     let mut result = vec![];
     let mut initialisation = vec![];
     for res in &func.result {
-        let typ = convert_unnamed_type(&res.typ, context, settings, infered).add_to(&mut extras);
+        let typ =
+            convert_unnamed_type(&res.typ, context, settings, infered, false).add_to(&mut extras);
         // unnamed
         if res.identifiers.is_empty() {
             result.push(typ.clone());
@@ -384,7 +386,8 @@ pub fn convert_const_decl(
                     name: "int".to_string(),
                 }))
             });
-            let typ = convert_unnamed_type(&typ, context, settings, false).add_to(&mut extras);
+            let typ =
+                convert_unnamed_type(&typ, context, settings, false, false).add_to(&mut extras);
             let typ = format!(": {typ}");
             return const_decl
                 .specs
@@ -417,7 +420,7 @@ pub fn convert_const_decl(
                 .unwrap_or_else(|| {
                     context.get_variable_or_unknown(const_decl.specs[0].name[0].as_str())
                 });
-            let typ = convert_go_type(typ, &mut context, settings).add_to(&mut extras);
+            let typ = convert_go_type(typ, &mut context, settings, false).add_to(&mut extras);
             let typ = format!(": {typ}");
             return const_decl
                 .specs
@@ -444,7 +447,8 @@ pub fn convert_const_decl(
 
     for spec in &const_decl.specs {
         let typ = if let Some(typ) = &spec.typ {
-            let typ = convert_unnamed_type(typ, context, settings, false).add_to(&mut extras);
+            let typ =
+                convert_unnamed_type(typ, context, settings, false, false).add_to(&mut extras);
             if typ == "String" {
                 format!(": &str")
             } else {
@@ -454,7 +458,7 @@ pub fn convert_const_decl(
             let typ = context
                 .get_local_variable(spec.name[0].as_str())
                 .unwrap_or_default();
-            let typ = convert_go_type(typ, context, settings).add_to(&mut extras);
+            let typ = convert_go_type(typ, context, settings, false).add_to(&mut extras);
             if typ == "String" {
                 format!(": &str")
             } else {
@@ -500,13 +504,13 @@ pub fn convert_variable_decl(
         // TODO fix this
         let (typ, expected_type) = if let Some(typ) = &spec.typ {
             (
-                convert_unnamed_type(typ, context, settings, false).add_to(&mut extras),
+                convert_unnamed_type(typ, context, settings, false, false).add_to(&mut extras),
                 resolve_to_base_type(GoType::Declared(typ.clone()), context.clone()),
             )
         } else {
             let (typ, mut context) = context.get_variable_or_unknown(spec.name[0].as_str());
             (
-                convert_go_type(typ.clone(), &mut context, settings).add_to(&mut extras),
+                convert_go_type(typ.clone(), &mut context, settings, false).add_to(&mut extras),
                 resolve_to_base_type(typ, context),
             )
         };
@@ -1499,7 +1503,10 @@ mod tests {
 
     #[test]
     fn transform_declaration_type_pointer() {
-        assert_transformation("package main;\ntype test *int", "type test<'a> = &'a int;");
+        assert_transformation(
+            "package main;\ntype test *int",
+            "type test<'a> = &'a mut int;",
+        );
     }
 
     #[test]

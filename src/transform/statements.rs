@@ -287,7 +287,7 @@ fn convert_type_switch_stmt(
             .list
             .iter()
             .map(|cond| {
-                let cond = convert_unnamed_type(cond, context, settings, false).typ;
+                let cond = convert_unnamed_type(cond, context, settings, false, false).typ;
                 if let Some(decl) = &switch.decl {
                     let decl = transform_ident(decl);
                     format!("{cond}({decl})")

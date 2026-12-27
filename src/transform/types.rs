@@ -5,7 +5,7 @@ use crate::{
     },
     global_data::Settings,
     transform::{convert_function_signature, expressions::convert_expr},
-    type_inference::{BasicType, Context, GoType},
+    type_inference::{BasicType, Context, GoType, type_has_lifetime},
 };
 
 use super::transform_ident;
@@ -57,53 +57,26 @@ pub fn convert_named_type(
     } else {
         ""
     };
-
+    let has_lifetime = type_has_lifetime(typ, context);
+    let lifetime_decl = if has_lifetime { "<'a>" } else { "" };
     match typ {
         Type::Name(t_name) => {
             let typ = convert_name(t_name);
             if alias {
-                vec![format!("{pub_decl}type {name} = {typ};")]
+                vec![format!("{pub_decl}type {name}{lifetime_decl} = {typ};")]
             } else {
-                vec![format!("{pub_decl}struct {name}({typ});")]
+                vec![format!("{pub_decl}struct {name}{lifetime_decl}({typ});")]
             }
         }
-        Type::Instantiated(InstantiatedType {
-            name: t_name,
-            arguments,
-        }) => {
-            let mut extras = vec![];
-            let typ = convert_name(t_name);
-            let arguments = arguments
-                .iter()
-                .map(|typ| convert_unnamed_type(typ, context, settings, false).add_to(&mut extras))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let typ = if !arguments.is_empty() {
-                format!("{typ}<{arguments}>")
-            } else {
-                typ.clone()
-            };
-            let typ = format!("{pub_decl}type {name} = {typ};");
-            extras.push(typ);
-            extras
-        }
-        Type::Struct(struct_t) => {
-            convert_struct(name, struct_t, context, settings, pub_decl, false)
-        }
-        Type::Pointer(ptr) => {
-            // We handle this separately so we can add in lifetime anotations.
-            let WithExtraTypeDecls { typ, mut extras } =
-                convert_unnamed_type(&ptr.typ, context, settings, false);
-            extras.push(format!("{pub_decl}type {name}<'a> = &'a {typ};"));
-            extras
-        }
-        Type::Slice(slice) => {
-            // We handle this separately so we can add in lifetime anotations, same as above.
-            let WithExtraTypeDecls { typ, mut extras } =
-                convert_unnamed_type(&slice.typ, context, settings, false);
-            extras.push(format!("{pub_decl}type {name}<'a> = &'a [{typ}];"));
-            extras
-        }
+        Type::Struct(struct_t) => convert_struct(
+            name,
+            struct_t,
+            context,
+            settings,
+            pub_decl,
+            false,
+            has_lifetime,
+        ),
         Type::Interface(interface_type) => {
             convert_interface(name, interface_type, context, settings, pub_decl, false)
         }
@@ -111,8 +84,8 @@ pub fn convert_named_type(
             // There is nothing special about the remaining types so we can use normal rust type declaration syntax for them and not provide lifetime anotations.
             // TODO Investigate making these not just type aliases.
             let WithExtraTypeDecls { typ, mut extras } =
-                convert_unnamed_type(other, context, settings, false);
-            extras.push(format!("{pub_decl}type {name} = {typ};"));
+                convert_unnamed_type(other, context, settings, false, has_lifetime);
+            extras.push(format!("{pub_decl}type {name}{lifetime_decl} = {typ};"));
             extras
         }
     }
@@ -146,7 +119,7 @@ fn convert_interface(
                         .iter()
                         .map(|ty| match ty {
                             TypeTerm::Type(ty) => {
-                                convert_unnamed_type(ty, context, settings, infered)
+                                convert_unnamed_type(ty, context, settings, infered, false)
                                     .add_to(&mut extras)
                             }
                             TypeTerm::UnderLyingType(under_lying_type) => {
@@ -155,6 +128,7 @@ fn convert_interface(
                                     context,
                                     settings,
                                     infered,
+                                    false,
                                 )
                                 .add_to(&mut extras);
                                 format!("AsRef<{typ}>")
@@ -197,11 +171,15 @@ pub fn convert_go_type(
     typ: GoType,
     context: &mut Context,
     settings: &mut Settings,
+    include_lifetime: bool,
 ) -> WithExtraTypeDecls {
     match typ {
-        GoType::Declared(typ) => convert_unnamed_type(&typ, context, settings, true),
+        GoType::Declared(typ) => {
+            convert_unnamed_type(&typ, context, settings, true, include_lifetime)
+        }
         GoType::Pointer(go_type) => {
-            let WithExtraTypeDecls { typ, extras } = convert_go_type(*go_type, context, settings);
+            let WithExtraTypeDecls { typ, extras } =
+                convert_go_type(*go_type, context, settings, include_lifetime);
             WithExtraTypeDecls {
                 extras,
                 typ: format!("*{typ}"),
@@ -230,16 +208,29 @@ pub fn convert_unnamed_type(
     context: &mut Context,
     settings: &mut Settings,
     infered: bool,
+    include_lifetime: bool,
 ) -> WithExtraTypeDecls {
+    // The surrounding type might need lifetime anotations somewhere in it, but possibly not here.
+    // TODO, this is probably expensive and should be optimised.
+    let include_lifetime = include_lifetime && type_has_lifetime(typ, context);
     match typ {
-        Type::Name(name) => WithExtraTypeDecls::single(convert_name(name)),
+        Type::Name(name) => {
+            if include_lifetime {
+                let name = convert_name(name);
+                WithExtraTypeDecls::single(format!("{name}<'a>"))
+            } else {
+                WithExtraTypeDecls::single(convert_name(name))
+            }
+        }
         Type::Instantiated(InstantiatedType { name, arguments }) => {
             let mut extras = vec![];
+            // TODO figure out how to include lifetimes properly here
             let typ = convert_name(name);
             let arguments = arguments
                 .iter()
                 .map(|typ| {
-                    convert_unnamed_type(typ, context, settings, infered).add_to(&mut extras)
+                    convert_unnamed_type(typ, context, settings, infered, include_lifetime)
+                        .add_to(&mut extras)
                 })
                 .collect::<Vec<_>>()
                 .join(", ");
@@ -248,39 +239,67 @@ pub fn convert_unnamed_type(
         }
         Type::Struct(struct_t) => {
             let name = generate_type_name(AnonymousType::Struct(struct_t), settings);
-            let extras = convert_struct(&name, struct_t, context, settings, "pub ", infered);
+            let extras = convert_struct(
+                &name,
+                struct_t,
+                context,
+                settings,
+                "pub ",
+                infered,
+                include_lifetime,
+            );
             WithExtraTypeDecls { extras, typ: name }
         }
         Type::Slice(SliceType { typ }) => {
             let WithExtraTypeDecls { typ, extras } =
-                convert_unnamed_type(typ, context, settings, infered);
-            let typ = format!("&[{typ}]");
+                convert_unnamed_type(typ, context, settings, infered, include_lifetime);
+            let lifetime_decl = if include_lifetime { "'a " } else { "" };
+            let typ = format!("&{lifetime_decl}[{typ}]");
             WithExtraTypeDecls { extras, typ }
         }
         Type::Array(ArrayType { len, typ, .. }) => {
             let mut extras = vec![];
             let len = convert_expr(len, &GoType::int(), context, settings).add_to(&mut extras);
-            let typ = convert_unnamed_type(typ, context, settings, infered).add_to(&mut extras);
+            let typ = convert_unnamed_type(typ, context, settings, infered, include_lifetime)
+                .add_to(&mut extras);
             let typ = format!("[{typ}; {len}]");
             WithExtraTypeDecls { extras, typ }
         }
-        Type::Map(map_type) => convert_map_type(map_type, context, settings, infered),
+        Type::Map(map_type) => {
+            convert_map_type(map_type, context, settings, infered, include_lifetime)
+        }
         Type::Pointer(pointer_type) => {
-            let WithExtraTypeDecls { typ, extras } =
-                convert_unnamed_type(&pointer_type.typ, context, settings, infered);
-            let typ = format!("&mut {typ}");
+            let WithExtraTypeDecls { typ, extras } = convert_unnamed_type(
+                &pointer_type.typ,
+                context,
+                settings,
+                infered,
+                include_lifetime,
+            );
+            let lifetime_decl = if include_lifetime { "'a " } else { "" };
+            let typ = format!("&{lifetime_decl}mut {typ}");
             WithExtraTypeDecls { typ, extras }
         }
         Type::Paren(paren_type) => {
-            let WithExtraTypeDecls { typ, extras } =
-                convert_unnamed_type(&paren_type.typ, context, settings, infered);
+            let WithExtraTypeDecls { typ, extras } = convert_unnamed_type(
+                &paren_type.typ,
+                context,
+                settings,
+                infered,
+                include_lifetime,
+            );
             let typ = format!("({typ})");
             WithExtraTypeDecls { typ, extras }
         }
         Type::Function(func_type) => convert_func_type(func_type, context, settings, infered),
         Type::Channel(channel_type) => {
-            let WithExtraTypeDecls { typ, extras } =
-                convert_unnamed_type(&channel_type.typ, context, settings, infered);
+            let WithExtraTypeDecls { typ, extras } = convert_unnamed_type(
+                &channel_type.typ,
+                context,
+                settings,
+                infered,
+                include_lifetime,
+            );
             // Not strictly proper but good enough I think.
             let typ = format!("chan<{typ}>");
             WithExtraTypeDecls { typ, extras }
@@ -311,7 +330,8 @@ pub fn convert_func_type(
 
     let mut params = vec![];
     for param in &func_type.params {
-        let typ = convert_unnamed_type(&param.typ, context, settings, infered).add_to(&mut extras);
+        let typ =
+            convert_unnamed_type(&param.typ, context, settings, infered, false).add_to(&mut extras);
 
         // Rust Fn types don't take name parameters so we only use the types here but we still must check each variant
         match param.identifiers.as_slice() {
@@ -340,7 +360,8 @@ pub fn convert_func_type(
     let mut result = vec![];
 
     for res in &func_type.result {
-        let typ = convert_unnamed_type(&res.typ, context, settings, infered).add_to(&mut extras);
+        let typ =
+            convert_unnamed_type(&res.typ, context, settings, infered, false).add_to(&mut extras);
         // unnamed
         if res.identifiers.is_empty() {
             result.push(typ.clone());
@@ -369,11 +390,14 @@ fn convert_map_type(
     context: &mut Context,
     settings: &mut Settings,
     infered: bool,
+    include_lifetime: bool,
 ) -> WithExtraTypeDecls {
     let MapType { key, val, .. } = map_type;
     let mut extras = vec![];
-    let key = convert_unnamed_type(key, context, settings, infered).add_to(&mut extras);
-    let val = convert_unnamed_type(val, context, settings, infered).add_to(&mut extras);
+    let key =
+        convert_unnamed_type(key, context, settings, infered, include_lifetime).add_to(&mut extras);
+    let val =
+        convert_unnamed_type(val, context, settings, infered, include_lifetime).add_to(&mut extras);
     let typ = format!("HashMap<{key}, {val}>");
     WithExtraTypeDecls { extras, typ }
 }
@@ -419,15 +443,18 @@ pub fn convert_struct(
     settings: &mut Settings,
     pub_decl: &str,
     infered: bool,
+    include_lifetime: bool,
 ) -> Vec<String> {
     let mut decls = vec![];
-    let header = format!("{pub_decl}struct {name}");
+    let lifetime_decl = if include_lifetime { "<'a>" } else { "" };
+    let header = format!("{pub_decl}struct {name}{lifetime_decl}");
     let mut fields = vec![];
     for field in &typ.fields {
         match &field.field {
             Field::Named(field) => {
                 let typ =
-                    convert_unnamed_type(&field.typ, context, settings, infered).add_to(&mut decls);
+                    convert_unnamed_type(&field.typ, context, settings, infered, include_lifetime)
+                        .add_to(&mut decls);
                 for name in &field.name {
                     let name = transform_ident(name);
                     fields.push(format!("pub {name}: {typ},",));
@@ -438,7 +465,8 @@ pub fn convert_struct(
 
                 for arg in &field.type_args {
                     let typ =
-                        convert_unnamed_type(arg, context, settings, infered).add_to(&mut decls);
+                        convert_unnamed_type(arg, context, settings, infered, include_lifetime)
+                            .add_to(&mut decls);
                     arguments.push(typ);
                 }
                 let arguments = if !arguments.is_empty() {
@@ -472,7 +500,7 @@ pub fn convert_type_element(
 ) -> WithExtraTypeDecls {
     match constraint.types.as_slice() {
         [constraint] => match constraint {
-            TypeTerm::Type(typ) => convert_unnamed_type(typ, context, settings, infered),
+            TypeTerm::Type(typ) => convert_unnamed_type(typ, context, settings, infered, false),
             // TODO Maybe implement these as `AsRef<Type>`??
             other => unimplemented![
                 "Underlying type constraints are not currently supported, got: {other:?}"

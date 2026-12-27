@@ -14,7 +14,7 @@ use crate::{
     },
     type_inference::{
         Context, GoType, ScopeKind, infer_type_for_expression, resolve_struct_fields_for_go_type,
-        resolve_to_base_type, resolve_type_instantiation,
+        resolve_to_base_type, resolve_type_instantiation, type_has_lifetime,
     },
 };
 
@@ -151,7 +151,7 @@ pub fn convert_expr(
             let mut extras = vec![];
             let exp = convert_expr(&type_assertion.left, &GoType::Unknown, context, settings)
                 .add_to(&mut extras);
-            let typ = convert_unnamed_type(&type_assertion.right, context, settings, false)
+            let typ = convert_unnamed_type(&type_assertion.right, context, settings, false, false)
                 .add_to(&mut extras);
             let type_assertion = format!("{exp}.as_type::<{typ}>()");
             WithExtraTypeDecls {
@@ -159,7 +159,7 @@ pub fn convert_expr(
                 typ: type_assertion,
             }
         }
-        Expression::Type(typ) => convert_unnamed_type(typ, context, settings, false),
+        Expression::Type(typ) => convert_unnamed_type(typ, context, settings, false, false),
     }
 }
 
@@ -232,7 +232,8 @@ fn convert_function_literal(
     let mut extras = vec![];
     let mut params = vec![];
     for param in &func.typ.params {
-        let typ = convert_unnamed_type(&param.typ, context, settings, false).add_to(&mut extras);
+        let typ =
+            convert_unnamed_type(&param.typ, context, settings, false, false).add_to(&mut extras);
 
         match param.identifiers.as_slice() {
             [] => {
@@ -271,7 +272,8 @@ fn convert_function_literal(
     let mut result = vec![];
 
     for res in &func.typ.result {
-        let typ = convert_unnamed_type(&res.typ, context, settings, false).add_to(&mut extras);
+        let typ =
+            convert_unnamed_type(&res.typ, context, settings, false, false).add_to(&mut extras);
         // unnamed
         if res.identifiers.is_empty() {
             result.push(typ.clone());
@@ -322,6 +324,12 @@ fn convert_composite_literal(
     settings: &mut Settings,
     infered: bool,
 ) -> WithExtraTypeDecls {
+    let include_lifetime = lit
+        .typ
+        .as_ref()
+        .is_some_and(|typ| type_has_lifetime(typ, context));
+
+    let lifetime_decl = if include_lifetime { "<'a>" } else { "" };
     match &lit.typ {
         None => convert_lit_value(&lit.val, context, settings),
         Some(typ) => match typ {
@@ -348,15 +356,33 @@ fn convert_composite_literal(
                     ),
                 }
             }
-            Type::Map(map) => convert_map_literal(map, &lit.val, context, settings, infered),
-            Type::Array(arr) => convert_array_literal(arr, &lit.val, context, settings, infered),
-            Type::Slice(slice) => {
-                convert_slice_literal(slice, &lit.val, context, settings, infered)
+            Type::Map(map) => {
+                convert_map_literal(map, &lit.val, context, settings, infered, include_lifetime)
             }
+            Type::Array(arr) => {
+                convert_array_literal(arr, &lit.val, context, settings, infered, include_lifetime)
+            }
+            Type::Slice(slice) => convert_slice_literal(
+                slice,
+                &lit.val,
+                context,
+                settings,
+                infered,
+                // TODO check if theres a better way to do this, currently it's guaranteed to be true because this is a slice even if the elements don't need lifetimes
+                include_lifetime,
+            ),
             Type::Struct(struct_type) => {
                 let name = generate_type_name(AnonymousType::Struct(struct_type), settings);
-                let mut extras =
-                    convert_struct(&name, struct_type, context, settings, "pub ", infered);
+                let name = format!("{name}{lifetime_decl}");
+                let mut extras = convert_struct(
+                    &name,
+                    struct_type,
+                    context,
+                    settings,
+                    "pub ",
+                    infered,
+                    include_lifetime,
+                );
                 let struct_literal =
                     convert_struct_literal(&name, &lit.val, context, settings, infered)
                         .add_to(&mut extras);
@@ -546,10 +572,13 @@ fn convert_map_literal(
     context: &mut Context,
     settings: &mut Settings,
     infered: bool,
+    include_lifetime: bool,
 ) -> WithExtraTypeDecls {
     let mut extras = vec![];
-    let key_type = convert_unnamed_type(&map.key, context, settings, infered).add_to(&mut extras);
-    let val_type = convert_unnamed_type(&map.val, context, settings, infered).add_to(&mut extras);
+    let key_type = convert_unnamed_type(&map.key, context, settings, infered, include_lifetime)
+        .add_to(&mut extras);
+    let val_type = convert_unnamed_type(&map.val, context, settings, infered, include_lifetime)
+        .add_to(&mut extras);
     let expected_key_type =
         resolve_to_base_type(GoType::Declared(*map.key.clone()), context.clone()).0;
     let expected_val_type =
@@ -606,9 +635,11 @@ fn convert_array_literal(
     context: &mut Context,
     settings: &mut Settings,
     infered: bool,
+    include_lifetime: bool,
 ) -> WithExtraTypeDecls {
     let mut extras = vec![];
-    let el_type = convert_unnamed_type(&arr.typ, context, settings, infered).add_to(&mut extras);
+    let el_type = convert_unnamed_type(&arr.typ, context, settings, infered, include_lifetime)
+        .add_to(&mut extras);
     if let Type::Struct(_) = &*arr.typ {
         context
             .scope
@@ -683,9 +714,11 @@ fn convert_slice_literal(
     context: &mut Context,
     settings: &mut Settings,
     infered: bool,
+    include_lifetime: bool,
 ) -> WithExtraTypeDecls {
     let mut extras = vec![];
-    let el_type = convert_unnamed_type(&slice.typ, context, settings, infered).add_to(&mut extras);
+    let el_type = convert_unnamed_type(&slice.typ, context, settings, infered, include_lifetime)
+        .add_to(&mut extras);
     if let Type::Struct(_) = &*slice.typ {
         context
             .scope
