@@ -190,35 +190,38 @@ pub fn convert_call(
 
     let (func_type, func_context) = infer_type_for_expression(&call.func, context);
     let func_type = resolve_to_base_type(func_type, func_context).0;
-    let expected_param_types = match func_type {
-        GoType::Function(func_type) | GoType::Declared(Type::Function(func_type)) => func_type
-            .params
-            .iter()
-            .flat_map(|param| match param.identifiers.len() {
-                0 => vec![&param.typ],
-                len => vec![&param.typ; len],
-            })
-            .map(|typ| GoType::Declared(typ.clone()))
-            .collect(),
-        _ => vec![],
+    let (expected_param_types, is_variadic) = match func_type {
+        GoType::Function(func_type) | GoType::Declared(Type::Function(func_type)) => (
+            func_type
+                .params
+                .iter()
+                .flat_map(|param| match param.identifiers.len() {
+                    0 => vec![&param.typ],
+                    len => vec![&param.typ; len],
+                })
+                .map(|typ| GoType::Declared(typ.clone()))
+                .collect(),
+            func_type.params.last().is_some_and(|p| p.variadic),
+        ),
+        _ => (vec![], false),
     };
-    let args = call
-        .args
-        .iter()
-        .enumerate()
-        .map(|(i, expr)| {
-            convert_expr(
-                expr,
-                expected_param_types
-                    .get(i)
-                    .unwrap_or_else(|| expected_param_types.last().unwrap_or(&GoType::Unknown)),
-                context,
-                settings,
-            )
-            .add_to(&mut extras)
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
+    let mut args = vec![];
+    let mut variadic_args = vec![];
+    for (i, expr) in call.args.iter().enumerate() {
+        if is_variadic && i >= expected_param_types.len() - 1 {
+            let expected_type = expected_param_types.last().unwrap_or(&GoType::Unknown);
+            variadic_args
+                .push(convert_expr(expr, expected_type, context, settings).add_to(&mut extras))
+        } else {
+            let expected_type = expected_param_types.get(i).unwrap_or(&GoType::Unknown);
+            args.push(convert_expr(expr, expected_type, context, settings).add_to(&mut extras))
+        }
+    }
+    if !variadic_args.is_empty() {
+        let variadic_args = variadic_args.join(", ");
+        args.push(format!("vec![{variadic_args}]"));
+    };
+    let args = args.join(", ");
     let call = format!("{func}({args})");
     WithExtraTypeDecls { extras, typ: call }
 }
@@ -830,7 +833,7 @@ fn convert_index_expr(
     let left = convert_expr(&index.left, &GoType::Unknown, context, settings).add_to(&mut extras);
     let (left_type, left_context) = infer_type_for_expression(&index.left, context);
     let left_type = resolve_to_base_type(left_type, left_context).0;
-    let mut index_expr =
+    let index_expr =
         convert_expr(&index.index, &GoType::Unknown, context, settings).add_to(&mut extras);
     let index = if left_type.is_string() {
         let index_expr = match &*index.index {
