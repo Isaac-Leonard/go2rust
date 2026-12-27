@@ -6,7 +6,7 @@ use crate::utils::VecExt;
 
 use super::{BlockStmt, FuncType, Ident, Type};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BasicLit {
     pub kind: LitKind,
     pub value: String,
@@ -21,7 +21,7 @@ impl From<gosyn::ast::BasicLit> for BasicLit {
     }
 }
 
-#[derive(Default, Debug, Clone)]
+#[derive(Default, Debug, Clone, PartialEq)]
 pub struct StringLit {
     pub value: String,
 }
@@ -32,7 +32,7 @@ impl From<gosyn::ast::StringLit> for StringLit {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FuncLit {
     pub typ: FuncType,
     pub body: BlockStmt,
@@ -47,7 +47,7 @@ impl From<gosyn::ast::FuncLit> for FuncLit {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Element {
     Expr(Expression),
     LitValue(LiteralValue),
@@ -62,7 +62,7 @@ impl From<gosyn::ast::Element> for Element {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct KeyedElement {
     pub key: Option<Element>,
     pub val: Element,
@@ -77,7 +77,7 @@ impl From<gosyn::ast::KeyedElement> for KeyedElement {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LiteralValue {
     pub values: Vec<KeyedElement>,
 }
@@ -90,7 +90,7 @@ impl From<gosyn::ast::LiteralValue> for LiteralValue {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CompositeLit {
     pub typ: Option<Type>,
     pub val: LiteralValue,
@@ -105,7 +105,7 @@ impl From<gosyn::ast::CompositeLit> for CompositeLit {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Selector {
     pub x: Box<Expression>,
     pub sel: Ident,
@@ -120,7 +120,7 @@ impl From<gosyn::ast::Selector> for Selector {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TypeAssertion {
     pub left: Box<Expression>,
     pub right: Type,
@@ -135,7 +135,7 @@ impl From<gosyn::ast::TypeAssertion> for TypeAssertion {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Index {
     pub left: Box<Expression>,
     pub index: Box<Expression>,
@@ -150,7 +150,7 @@ impl From<gosyn::ast::Index> for Index {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Slice {
     pub left: Box<Expression>,
     pub index: [Option<Box<Expression>>; 3],
@@ -165,7 +165,7 @@ impl From<gosyn::ast::Slice> for Slice {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Call {
     pub args: Vec<Expression>,
     pub func: Box<Expression>,
@@ -182,7 +182,7 @@ impl From<gosyn::ast::Call> for Call {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ParenExpression {
     pub expr: Box<Expression>,
 }
@@ -195,7 +195,7 @@ impl From<gosyn::ast::ParenExpression> for ParenExpression {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct StarExpression {
     pub right: Box<Expression>,
 }
@@ -208,7 +208,7 @@ impl From<gosyn::ast::StarExpression> for StarExpression {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Ellipsis {
     pub elt: Option<Box<Expression>>,
 }
@@ -221,7 +221,7 @@ impl From<gosyn::ast::Ellipsis> for Ellipsis {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Operation {
     pub op: Operator,
     pub x: Box<Expression>,
@@ -238,7 +238,7 @@ impl From<gosyn::ast::Operation> for Operation {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Expression {
     Call(Call),
     Index(Index),

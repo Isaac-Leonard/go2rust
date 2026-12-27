@@ -2,7 +2,7 @@ use gosyn::ast::ChanMode;
 
 use super::{Expression, Ident, QualifiedName};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PointerType {
     pub typ: Box<Type>,
 }
@@ -15,7 +15,7 @@ impl From<gosyn::ast::PointerType> for PointerType {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ArrayType {
     pub len: Box<Expression>,
     pub typ: Box<Type>,
@@ -30,7 +30,7 @@ impl From<gosyn::ast::ArrayType> for ArrayType {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SliceType {
     pub typ: Box<Type>,
 }
@@ -43,7 +43,7 @@ impl From<gosyn::ast::SliceType> for SliceType {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MapType {
     pub key: Box<Type>,
     pub val: Box<Type>,
@@ -64,6 +64,12 @@ pub struct FieldDecl {
     pub tag: Option<gosyn::ast::StringLit>,
 }
 
+impl PartialEq for FieldDecl {
+    fn eq(&self, other: &Self) -> bool {
+        self.field == other.field
+    }
+}
+
 impl From<gosyn::ast::FieldDecl> for FieldDecl {
     fn from(value: gosyn::ast::FieldDecl) -> Self {
         Self {
@@ -73,7 +79,7 @@ impl From<gosyn::ast::FieldDecl> for FieldDecl {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Field {
     Named(NamedField),
     Embedded(EmbeddedField),
@@ -88,7 +94,7 @@ impl From<gosyn::ast::Field> for Field {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct NamedField {
     pub name: Vec<Ident>,
     pub typ: Type,
@@ -103,7 +109,7 @@ impl From<gosyn::ast::NamedField> for NamedField {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct EmbeddedField {
     pub pointer: bool,
     pub typ: NameType,
@@ -120,7 +126,7 @@ impl From<gosyn::ast::EmbeddedField> for EmbeddedField {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MethodElem {
     pub name: Ident,
     pub typ: FuncType,
@@ -135,7 +141,7 @@ impl From<gosyn::ast::MethodElem> for MethodElem {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct StructType {
     pub fields: Vec<FieldDecl>,
 }
@@ -148,7 +154,7 @@ impl From<gosyn::ast::StructType> for StructType {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ParameterSpec {
     pub identifiers: Vec<Ident>,
     pub variadic: bool, // If Some then represents the position of the ... operator
@@ -165,7 +171,7 @@ impl From<gosyn::ast::ParameterSpec> for ParameterSpec {
     }
 }
 
-#[derive(Default, Debug, Clone)]
+#[derive(Default, Debug, Clone, PartialEq)]
 pub struct FuncType {
     pub typ_params: Vec<TypeParamDecl>,
     pub params: Vec<ParameterSpec>,
@@ -192,7 +198,7 @@ impl From<gosyn::ast::FuncType> for FuncType {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TypeParamDecl {
     pub name: Vec<Ident>,
     pub constraint: TypeElem,
@@ -207,7 +213,7 @@ impl From<gosyn::ast::TypeParamDecl> for TypeParamDecl {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ChannelType {
     pub dir: Option<ChanMode>,
     pub typ: Box<Type>,
@@ -222,7 +228,7 @@ impl From<gosyn::ast::ChannelType> for ChannelType {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum InterfaceElem {
     Method(MethodElem),
     Type(TypeElem),
@@ -237,7 +243,7 @@ impl From<gosyn::ast::InterfaceElem> for InterfaceElem {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct InterfaceType {
     pub elements: Vec<InterfaceElem>,
 }
@@ -250,7 +256,7 @@ impl From<gosyn::ast::InterfaceType> for InterfaceType {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum NameType {
     Ident(Ident),
     Qualified(QualifiedName),
@@ -265,7 +271,7 @@ impl From<gosyn::ast::NameType> for NameType {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct InstantiatedType {
     pub name: NameType,
     pub arguments: Vec<Type>,
@@ -280,7 +286,7 @@ impl From<gosyn::ast::InstantiatedType> for InstantiatedType {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ParenType {
     pub typ: Box<Type>,
 }
@@ -293,7 +299,7 @@ impl From<gosyn::ast::ParenType> for ParenType {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct UnderLyingType {
     pub typ: Type,
 }
@@ -306,7 +312,7 @@ impl From<gosyn::ast::UnderLyingType> for UnderLyingType {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum TypeTerm {
     Type(Type),
     UnderLyingType(UnderLyingType),
@@ -321,7 +327,7 @@ impl From<gosyn::ast::TypeTerm> for TypeTerm {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TypeElem {
     pub types: Vec<TypeTerm>,
 }
@@ -334,7 +340,7 @@ impl From<gosyn::ast::TypeElem> for TypeElem {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Type {
     Name(NameType),
     Instantiated(InstantiatedType),

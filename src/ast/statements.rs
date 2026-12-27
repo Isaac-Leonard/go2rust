@@ -4,7 +4,7 @@ use crate::utils::VecExt;
 
 use super::{Call, ConstSpec, Decl, Expression, Ident, ShortVarDecl, Type, TypeSpec, VarSpec};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BlockStmt {
     pub list: Vec<Statement>,
 }
@@ -17,7 +17,7 @@ impl From<gosyn::ast::BlockStmt> for BlockStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum DeclStmt {
     Type(Decl<TypeSpec>),
     Const(Decl<ConstSpec>),
@@ -34,7 +34,7 @@ impl From<gosyn::ast::DeclStmt> for DeclStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct GoStmt {
     pub call: Call,
 }
@@ -47,7 +47,7 @@ impl From<gosyn::ast::GoStmt> for GoStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DeferStmt {
     pub call: Call,
 }
@@ -60,7 +60,7 @@ impl From<gosyn::ast::DeferStmt> for DeferStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ReturnStmt {
     pub ret: Vec<Expression>,
 }
@@ -73,13 +73,13 @@ impl From<gosyn::ast::ReturnStmt> for ReturnStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BranchStmt {
     pub key: Keyword,
     pub ident: Option<Ident>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct IfStmt {
     pub init: Option<Box<Statement>>,
     pub cond: Expression,
@@ -98,7 +98,7 @@ impl From<gosyn::ast::IfStmt> for IfStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct AssignStmt {
     // position of assign operator like = | += | &=
     pub op: Operator,
@@ -116,7 +116,7 @@ impl From<gosyn::ast::AssignStmt> for AssignStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LabeledStmt {
     pub name: Ident,
     pub stmt: Box<Statement>,
@@ -131,7 +131,7 @@ impl From<gosyn::ast::LabeledStmt> for LabeledStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SendStmt {
     pub chan: Expression,
     pub value: Expression,
@@ -146,7 +146,7 @@ impl From<gosyn::ast::SendStmt> for SendStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ExprStmt {
     pub expr: Expression,
 }
@@ -159,7 +159,7 @@ impl From<gosyn::ast::ExprStmt> for ExprStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ExprCaseClause {
     pub tok: Keyword,
 
@@ -176,7 +176,7 @@ impl From<gosyn::ast::ExprCaseClause> for ExprCaseClause {
         }
     }
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TypeCaseClause {
     pub tok: Keyword,
 
@@ -194,7 +194,7 @@ impl From<gosyn::ast::TypeCaseClause> for TypeCaseClause {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CaseBlock<T> {
     pub body: Vec<T>,
 }
@@ -210,7 +210,7 @@ where
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ExprSwitchStmt {
     pub init: Option<Box<Statement>>,
     pub tag: Option<Expression>,
@@ -227,7 +227,7 @@ impl From<gosyn::ast::ExprSwitchStmt> for ExprSwitchStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TypeSwitchStmt {
     pub init: Option<Box<Statement>>,
     pub decl: Option<Ident>,
@@ -246,7 +246,7 @@ impl From<gosyn::ast::TypeSwitchStmt> for TypeSwitchStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum SwitchStmt {
     Expr(ExprSwitchStmt),
     Type(TypeSwitchStmt),
@@ -263,7 +263,7 @@ impl From<gosyn::ast::SwitchStmt> for SwitchStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct IncDecStmt {
     pub op: Operator,
     pub expr: Expression,
@@ -278,7 +278,7 @@ impl From<gosyn::ast::IncDecStmt> for IncDecStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CommClause {
     pub tok: Keyword,
     pub comm: Option<Box<Statement>>,
@@ -295,7 +295,7 @@ impl From<gosyn::ast::CommClause> for CommClause {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CommBlock {
     pub body: Vec<CommClause>,
 }
@@ -308,7 +308,7 @@ impl From<gosyn::ast::CommBlock> for CommBlock {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SelectStmt {
     pub body: CommBlock,
 }
@@ -321,7 +321,7 @@ impl From<gosyn::ast::SelectStmt> for SelectStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RangeStmt {
     pub key: Option<Expression>,
     pub value: Option<Expression>,
@@ -342,7 +342,7 @@ impl From<gosyn::ast::RangeStmt> for RangeStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ForStmt {
     pub init: Option<Box<Statement>>,
     pub cond: Option<Box<Statement>>,
@@ -361,7 +361,7 @@ impl From<gosyn::ast::ForStmt> for ForStmt {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct EmptyStmt;
 
 impl From<gosyn::ast::EmptyStmt> for EmptyStmt {
@@ -371,7 +371,7 @@ impl From<gosyn::ast::EmptyStmt> for EmptyStmt {
 }
 
 #[allow(clippy::large_enum_variant)]
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Statement {
     Go(GoStmt),
     If(IfStmt),

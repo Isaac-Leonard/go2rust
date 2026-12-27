@@ -16,7 +16,7 @@ use std::rc::Rc;
 
 use crate::utils::VecExt;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Comment {
     pub text: String,
 }
@@ -68,7 +68,7 @@ impl From<gosyn::ast::Ident> for Ident {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct QualifiedName {
     pub package: Ident,
     pub identifier: Ident,
@@ -83,7 +83,7 @@ impl From<gosyn::ast::QualifiedName> for QualifiedName {
     }
 }
 
-#[derive(Default, Debug, Clone)]
+#[derive(Default, Debug, Clone, PartialEq)]
 pub struct Import {
     pub name: Option<Ident>,
     pub path: StringLit,
@@ -98,7 +98,7 @@ impl From<gosyn::ast::Import> for Import {
     }
 }
 
-#[derive(Default, Debug, Clone)]
+#[derive(Default, Debug, Clone, PartialEq)]
 pub struct File {
     pub path: PathBuf,
     pub line_info: Vec<usize>,
@@ -123,7 +123,7 @@ impl From<gosyn::ast::File> for File {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Package {
     pub name: Ident,
     pub path: PathBuf,
