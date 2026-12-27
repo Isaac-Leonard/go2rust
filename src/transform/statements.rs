@@ -3,7 +3,7 @@ use gosyn::token::{Keyword, Operator};
 use crate::{
     ast::{
         BlockStmt, BranchStmt, DeclStmt, ExprSwitchStmt, Expression, ForStmt, IfStmt, RangeStmt,
-        ReturnStmt, ShortVarDecl, Statement, SwitchStmt, TypeSwitchStmt,
+        ReturnStmt, ShortVarDecl, Statement, SwitchStmt, Type, TypeSwitchStmt,
     },
     global_data::Settings,
     transform::{expressions::convert_call, transform_ident},
@@ -453,11 +453,17 @@ fn convert_range_stmt(
     transform_context: &TransformContext,
 ) -> String {
     let mut extras = vec![];
+    let mut key_and_val = range_stmt.key.is_some() && range_stmt.value.is_some();
     let expr =
         convert_expr(&range_stmt.expr, &GoType::Unknown, context, settings).add_to(&mut extras);
-    let expr = match infer_type_for_expression(&range_stmt.expr, context).0 {
+    let (expr_type, expr_context) = infer_type_for_expression(&range_stmt.expr, context);
+    let expr_type = resolve_to_base_type(expr_type, expr_context).0;
+    let expr = match expr_type {
         GoType::Basic(BasicType::Int) => {
             format!("0..{expr}")
+        }
+        GoType::Declared(Type::Slice(_) | Type::Array(_)) if key_and_val => {
+            format!("{expr}.iter().enumerate()")
         }
         _ => expr,
     };
