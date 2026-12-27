@@ -30,7 +30,6 @@ impl Scope {
         Self {
             types: [
                 "any",
-                "byte",
                 "comparable",
                 "complex64",
                 "complex128",
@@ -54,6 +53,7 @@ impl Scope {
             .chain([
                 ("bool", GoType::Basic(BasicType::Bool)),
                 ("int", GoType::Basic(BasicType::Int)),
+                ("byte", GoType::int()),
                 ("string", GoType::Basic(BasicType::String)),
             ])
             .map(|(name, typ)| (name.to_string(), typ))

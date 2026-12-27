@@ -16,10 +16,12 @@ pub fn infer_type_for_expression(expr: &Expression, context: &Context) -> (GoTyp
         Expression::Call(call) => infer_type_for_call(call, context),
         Expression::Index(index) => {
             let (arr_type, context) = infer_type_for_expression(&index.left, context);
+            let (arr_type, context) = resolve_to_base_type(arr_type, context);
             match arr_type {
                 GoType::Declared(
                     Type::Array(ArrayType { typ, .. }) | Type::Slice(SliceType { typ }),
                 ) => (GoType::Declared(*typ.clone()), context),
+                GoType::Basic(BasicType::String) => (GoType::char(), context),
                 _ => (GoType::Unknown, context),
             }
         }
