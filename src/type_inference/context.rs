@@ -3,7 +3,7 @@ use std::{
     rc::Rc,
 };
 
-use super::{GoType, Scope};
+use super::{GoType, Scope, ScopeKind};
 
 // TODO This needs to be fully refactored.
 // There should be a way to make this work purely with references and not need to rely on interior mutability but I so far haven't figured it out after much trying.
@@ -34,6 +34,7 @@ impl Context {
     }
 
     /// Traverses scopes until it finds the given variable and returns it's type, cloning it to not deal with any references.
+    // Looks at all scopes above this one and in the file scopes of the package this scope is in.
     /// Returns `None` if the variable cannot be found.
     pub fn get_variable_or(&self, name: &str) -> Option<(GoType, Self)> {
         if let Some(var) = self.get_local_variable(name) {
@@ -49,6 +50,20 @@ impl Context {
                         pos: Rc::new(RefCell::new(0)),
                     },
                 ));
+            }
+            if scope.borrow().kind == ScopeKind::Package {
+                for scope in &scope.borrow().sub_scopes {
+                    if let Some(var) = scope.borrow().get_variable(name) {
+                        return Some((
+                            var,
+                            Self {
+                                scope: scope.clone(),
+                                parents: self.parents[i..].to_vec(),
+                                pos: Rc::new(RefCell::new(0)),
+                            },
+                        ));
+                    }
+                }
             }
         }
         None
@@ -70,6 +85,20 @@ impl Context {
                         pos: Rc::new(RefCell::new(0)),
                     },
                 );
+            }
+            if scope.borrow().kind == ScopeKind::Package {
+                for scope in &scope.borrow().sub_scopes {
+                    if let Some(var) = scope.borrow().get_variable(name) {
+                        return (
+                            var,
+                            Self {
+                                scope: scope.clone(),
+                                parents: self.parents[i..].to_vec(),
+                                pos: Rc::new(RefCell::new(0)),
+                            },
+                        );
+                    }
+                }
             }
         }
         (GoType::Unknown, self.clone())
@@ -133,6 +162,20 @@ impl Context {
                     },
                 ));
             }
+            if scope.borrow().kind == ScopeKind::Package {
+                for scope in &scope.borrow().sub_scopes {
+                    if let Some(var) = scope.borrow().get_type(name) {
+                        return Some((
+                            var,
+                            Self {
+                                scope: scope.clone(),
+                                parents: self.parents[i..].to_vec(),
+                                pos: Rc::new(RefCell::new(0)),
+                            },
+                        ));
+                    }
+                }
+            }
         }
         None
     }
@@ -151,6 +194,20 @@ impl Context {
                         pos: Rc::new(RefCell::new(0)),
                     },
                 );
+            }
+            if scope.borrow().kind == ScopeKind::Package {
+                for scope in &scope.borrow().sub_scopes {
+                    if let Some(var) = scope.borrow().get_type(name) {
+                        return (
+                            var,
+                            Self {
+                                scope: scope.clone(),
+                                parents: self.parents[i..].to_vec(),
+                                pos: Rc::new(RefCell::new(0)),
+                            },
+                        );
+                    }
+                }
             }
         }
         (GoType::Unknown, self.clone())
