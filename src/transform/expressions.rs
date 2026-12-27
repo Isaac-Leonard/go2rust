@@ -203,9 +203,6 @@ pub fn convert_call(
     } else {
         convert_expr(&call.func, &GoType::Unknown, context, settings).add_to(&mut extras)
     };
-    if call.dots {
-        // unimplemented!("Cannot flatten rest arguments yet");
-    }
 
     let (func_type, func_context) = infer_type_for_expression(&call.func, context);
     let func_type = resolve_to_base_type(func_type, func_context).0;
@@ -226,8 +223,12 @@ pub fn convert_call(
     };
     let mut args = vec![];
     let mut variadic_args = vec![];
+    let mut maybe_variadic_passthrough = false;
     for (i, expr) in call.args.iter().enumerate() {
         if is_variadic && i >= expected_param_types.len() - 1 {
+            if call.dots && i == call.args.len() - 1 {
+                maybe_variadic_passthrough = true
+            }
             let expected_type = expected_param_types.last().unwrap_or(&GoType::Unknown);
             variadic_args
                 .push(convert_expr(expr, expected_type, context, settings).add_to(&mut extras))
@@ -237,8 +238,14 @@ pub fn convert_call(
         }
     }
     if !variadic_args.is_empty() {
-        let variadic_args = variadic_args.join(", ");
-        args.push(format!("vec![{variadic_args}]"));
+        if maybe_variadic_passthrough {
+            // This index is safe because for this branch to be reach we must have put one and only one argument into this.
+            let arg = &variadic_args[0];
+            args.push(format!("{arg}.to_vec()"))
+        } else {
+            let variadic_args = variadic_args.join(", ");
+            args.push(format!("vec![{variadic_args}]"));
+        }
     };
     let args = args.join(", ");
     let call = format!("{func}({args})");

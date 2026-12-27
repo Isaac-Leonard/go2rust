@@ -1,4 +1,5 @@
 pub fn TestRetryResumed(t: &mut testing::T){
+#[derive(Default)]
 pub struct AnonymousStruct1{
 
 }

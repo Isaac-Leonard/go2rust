@@ -1,5 +1,5 @@
 impl Checker {
-fn indexExpr(check:&mut Self, x: &mut operand, e: &mut indexedExpr)->bool{
+pub fn indexExpr(&mut self, x: &mut operand, e: &mut indexedExpr)->bool{let mut check = self;
 let mut isFuncInst: bool = Default::default();
 if underIs(x.typ(), |u: Type|->bool{
 match u {

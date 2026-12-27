@@ -1,6 +1,8 @@
+#[derive(Default)]
 pub struct AnonymousStruct1{
 pub operations: Box<dyn Fn(&mut File)>,
 }
+#[derive(Default)]
 pub struct AnonymousStruct2{
 pub operations: Box<dyn Fn(&mut File)>,
 }

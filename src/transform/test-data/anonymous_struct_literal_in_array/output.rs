@@ -1,4 +1,5 @@
 fn test(){
+#[derive(Default)]
 pub struct AnonymousStruct1{
 pub test: bool,
 }

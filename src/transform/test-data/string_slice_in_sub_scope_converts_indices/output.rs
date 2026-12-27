@@ -1,5 +1,5 @@
 impl trieNode {
-fn add(t:&mut Self, key: string, val: string, priority: int, r: &mut genericReplacer){
+pub fn add(&mut self, key: string, val: string, priority: int, r: &mut genericReplacer){let mut t = self;
 {
 key[n as usize..]
 };

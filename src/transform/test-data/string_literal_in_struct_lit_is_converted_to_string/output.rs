@@ -1,3 +1,4 @@
+#[derive(Default)]
 pub struct TestStruct{
 pub name: string,
 }

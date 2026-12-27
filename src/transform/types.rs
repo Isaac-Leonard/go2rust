@@ -65,7 +65,9 @@ pub fn convert_named_type(
             if alias {
                 vec![format!("{pub_decl}type {name}{lifetime_decl} = {typ};")]
             } else {
-                vec![format!("{pub_decl}struct {name}{lifetime_decl}({typ});")]
+                vec![format!(
+                    "#[derive(Default)]\n{pub_decl}struct {name}{lifetime_decl}({typ});"
+                )]
             }
         }
         Type::Struct(struct_t) => convert_struct(
@@ -447,6 +449,7 @@ pub fn convert_struct(
 ) -> Vec<String> {
     let mut decls = vec![];
     let lifetime_decl = if include_lifetime { "<'a>" } else { "" };
+    let derives = "#[derive(Default)]";
     let header = format!("{pub_decl}struct {name}{lifetime_decl}");
     let mut fields = vec![];
     for field in &typ.fields {
@@ -487,7 +490,7 @@ pub fn convert_struct(
         };
     }
     let fields = fields.join("\n");
-    let typ = format!("{header}{{\n{fields}\n}}");
+    let typ = format!("{derives}\n{header}{{\n{fields}\n}}");
     decls.push(typ);
     decls
 }
