@@ -1032,7 +1032,7 @@ mod tests {
     fn transform_for_loop_with_init_and_cond_and_post() {
         assert_transformation(
             "package main;\nfunc test (){for i:=0; i<10;i+=1 {}}",
-            "fn test(){\n{\nlet mut i = 0;\nwhile i < 10{\n{\n\n}\ni += 1\n}\n}\n}",
+            "fn test(){\n{\nlet mut i = 0;\nwhile i < 10{\n{\n\n};\ni += 1\n}\n}\n}",
         );
     }
 

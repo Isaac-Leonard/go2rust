@@ -507,8 +507,7 @@ fn convert_for_stmt(
     if let Some(post) = &for_stmt.post {
         let post = convert_stmt(post, context, settings, transform_context);
         // We run the post condition at the end of the body, it's not as clean but it does the same job
-        // TODO Check how this will work with break statements
-        body = format!("{{\n{body}\n{post}\n}}");
+        body = format!("{{\n{body};\n{post}\n}}");
     }
 
     let loop_stmt = format!("{loop_keyword} {condition}{body}");
