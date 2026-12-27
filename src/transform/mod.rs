@@ -774,7 +774,7 @@ mod tests {
     fn transform_func_decl_with_and_result_with_simple_binary_expression_on_string_literals() {
         assert_transformation(
             "package main;\nfunc test ()int{\"hello\" + \"world\"}",
-            "fn test()->int{\n\"hello\" + \"world\"\n}",
+            "fn test()->int{\n\"hello\" + &\"world\"\n}",
         );
     }
 
@@ -1130,7 +1130,7 @@ mod tests {
     fn transform_reference() {
         assert_transformation(
             "package main;\nfunc test (){y:=&x}",
-            "fn test(){\nlet mut y = &x;\n}",
+            "fn test(){\nlet mut y = &mut x;\n}",
         );
     }
 
