@@ -536,6 +536,13 @@ fn convert_struct_literal(
         }
         fields.push((key, val))
     }
+    let mut expected_field_count = 0;
+    for decl in &field_types.0 {
+        match &decl.field {
+            Field::Named(field) => expected_field_count += field.name.len(),
+            Field::Embedded(_) => expected_field_count += 1,
+        }
+    }
     // If we can't determine names then call `::new` as a fallback so we can at least output something.
     if unnamed_fields && !field_types.0.is_empty() {
         let mut named_fields = vec![];
@@ -582,12 +589,17 @@ fn convert_struct_literal(
 
         format!("{name}::new({fields})")
     } else {
+        let default_fields = if fields.len() < expected_field_count {
+            "\n..Default::default()"
+        } else {
+            ""
+        };
         let fields = fields
             .into_iter()
             .map(|(key, value)| format!("{}: {},", key.unwrap(), value))
             .collect::<Vec<_>>()
             .join("\n");
-        format!("{name} {{\n{fields}\n}}")
+        format!("{name} {{\n{fields}{default_fields}\n}}")
     };
 
     WithExtraTypeDecls {
