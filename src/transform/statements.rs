@@ -238,7 +238,8 @@ fn convert_expr_switch_stmt(
                 .list
                 .iter()
                 .map(|cond| {
-                    convert_expr(cond, &expected_type, context, settings).add_to(&mut extras)
+                    // only patterns are allowed in match statements here so we don't want to be doing any type casting or anything if we can avoid it so we pass `Unknown` here.
+                    convert_expr(cond, &GoType::Unknown, context, settings).add_to(&mut extras)
                 })
                 .collect::<Vec<_>>()
                 .join(" | ");
