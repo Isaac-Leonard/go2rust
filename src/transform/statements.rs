@@ -463,14 +463,20 @@ fn convert_range_stmt(
             format!("0..{expr}")
         }
         GoType::Declared(Type::Slice(_) | Type::Array(_)) if key_and_val => {
-            format!("{expr}.iter().enumerate()")
+            format!("({expr}).iter().enumerate()")
+        }
+        GoType::Basic(BasicType::String) => {
+            if key_and_val {
+                format!("{expr}.chars().enumerate()")
+            } else {
+                format!("{expr}.chars()")
+            }
         }
         _ => expr,
     };
     let context = &mut context.next_scope().unwrap();
     assert_eq!(context.scope.borrow().kind, ScopeKind::Range);
-    // TODO infer types for these correctly
-    // TODO using the infered types, make the range expr match them where possible such as by adding `expr.iter().enumerate()` to the end.
+
     let key = range_stmt
         .key
         .as_ref()
