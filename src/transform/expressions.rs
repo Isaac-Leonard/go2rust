@@ -83,40 +83,15 @@ pub fn convert_expr(
         }
         Expression::BasicLit(lit) => WithExtraTypeDecls::single(match lit.kind {
             LitKind::Ident => transform_ident(&Ident::from(lit.value.clone())),
-            LitKind::String => {
-                // We don't escape things in raw strings
-                let lit = &lit.value;
-                let lit = if lit.starts_with('`') {
-                    format!("r#\"{}\"#", &lit[1..(lit.len() - 1)])
-                } else {
-                    let unicode_escape_regex = regex!["\\\\u(?<e>[0-9a-fA-F]{4})"];
-                    let lit = unicode_escape_regex.replace_all(&lit, "\\u{$e}");
-                    // Go performs this conversion implicitly but rust raises an error instead, to stay consistant with rust we perform this conversion but give a warning.
-                    let hex_escape_regex = regex!["\\\\x(([8-9a-fA-F][0-9a-fA-F])|(7[7-9a-fA-F]))"];
-                    // TODO see if we can skip this match and get a bool from the replace function in future so we don't duplicate work.
-                    if hex_escape_regex.is_match(&lit) {
-                        eprintln!(
-                            "Warning: converting invalid hex escapes to the unicode replacement character."
-                        )
-                    }
-                    let lit = hex_escape_regex.replace_all(&lit, "\\u{fffd}");
-
-                    let lit = lit.replace("\\v", "\\x0B");
-                    let lit = lit.replace("\\a", "\\x07");
-                    let lit = lit.replace("\\b", "\\x08");
-                    let lit = lit.replace("\\f", "\\x0C");
-                    lit
-                };
-                // We do this check because we don't want to allocate in rust const contests and we don't generally recieve a known expected type in that case.
-                // TODO that is very silly, we should just pass around another context object or something that says if we're in a const declaration or not.
-                // TODO This is the wrong context
-                let expected_type = resolve_to_base_type(expected_type.clone(), context.clone()).0;
-                if expected_type.is_string() {
-                    format!("{lit}.to_string()")
-                } else {
-                    lit
-                }
-            }
+            // We do this check because we don't want to allocate in rust const contests and we don't generally recieve a known expected type in that case.
+            // TODO that is very silly, we should just pass around another context object or something that says if we're in a const declaration or not.
+            // TODO This is the wrong context
+            LitKind::String => transform_string_literal(
+                &lit.value,
+                resolve_to_base_type(expected_type.clone(), context.clone())
+                    .0
+                    .is_string(),
+            ),
             LitKind::Char => {
                 let lit = &lit.value;
                 let unicode_escape_regex = regex!["\\\\u(?<e>[0-9a-fA-F]{4})"];
@@ -945,4 +920,38 @@ fn convert_slice(
         index = format!("{index}.to_string()")
     }
     WithExtraTypeDecls { extras, typ: index }
+}
+
+pub fn transform_string_literal(lit: &str, allocate: bool) -> String {
+    // We don't escape things in raw strings
+    let lit = if lit.starts_with('`') {
+        format!("r#\"{}\"#", &lit[1..(lit.len() - 1)])
+    } else {
+        let unicode_4hex_escape_regex = regex!["\\\\u(?<e>[0-9a-fA-F]{4})"];
+        let lit = unicode_4hex_escape_regex.replace_all(&lit, "\\u{$e}");
+        let unicode_8hex_escape_regex = regex!["\\\\U(?<f>[0-9a-fA-F]{4})(?<s>[0-9a-fA-F]{4})"];
+        // TODO Check this is how this should be handled, I doubt it is but not sure what else to do.
+        // It might be worth converting all go strings to be byte strings maybe as rust doesn't actually allow non utf8 characters in strings but go does.
+        let lit = unicode_8hex_escape_regex.replace_all(&lit, "\\u{$f}\\u{$s}");
+        // Go performs this conversion implicitly but rust raises an error instead, to stay consistant with rust we perform this conversion but give a warning.
+        let hex_escape_regex = regex!["\\\\x(([8-9a-fA-F][0-9a-fA-F])|(7[7-9a-fA-F]))"];
+        // TODO see if we can skip this match and get a bool from the replace function in future so we don't duplicate work.
+        if hex_escape_regex.is_match(&lit) {
+            eprintln!(
+                "Warning: converting invalid hex escapes to the unicode replacement character."
+            )
+        }
+        let lit = hex_escape_regex.replace_all(&lit, "\\u{fffd}");
+
+        let lit = lit.replace("\\v", "\\x0B");
+        let lit = lit.replace("\\a", "\\x07");
+        let lit = lit.replace("\\b", "\\x08");
+        let lit = lit.replace("\\f", "\\x0C");
+        lit
+    };
+    if allocate {
+        format!("{lit}.to_string()")
+    } else {
+        lit
+    }
 }
