@@ -4,6 +4,8 @@ pub mod global_data;
 pub mod go_mod;
 pub mod hooks;
 pub mod package;
+#[cfg(test)]
+mod tests;
 pub mod thread_pool;
 pub mod transform;
 pub mod type_inference;
