@@ -1,0 +1,2 @@
+Currently this behaviour is broken, comments are output on multi variable declarations but not single ones for some reason.
+I suspect this is a bug in gosyn, maybe it's making the first comments part of the package docs rather then the variable docs?

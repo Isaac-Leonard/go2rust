@@ -568,6 +568,7 @@ pub fn convert_variable_decl(
         }
     }
 
+    extras.extend(var_decl.docs.iter().map(|doc| doc.text.to_string()));
     extras.extend(declarations);
     extras.join("\n")
 }
