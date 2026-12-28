@@ -640,6 +640,7 @@ mod test {
         assert_eq!(switch_scope.sub_scopes[1].borrow().sub_scopes.len(), 0);
     }
 
+    #[test]
     fn file_with_var_decl_with_anon_struct_type() {
         let scope = get_scope_for(
             "package test\nvar modifyEmptyFilesTests = struct {operations func(f *File)}{}",
