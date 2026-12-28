@@ -12,5 +12,5 @@ gosyn = {"git"="https://github.com/Isaac-leonard/gosyn", rev = "d41a7a5f03644ec2
 regex = "1.13.2"
 
 [dev-dependencies]
-insta = "1.49.0"
+insta = { version = "1.49.0", default-features = false }
 test-each = "0.3.1"
