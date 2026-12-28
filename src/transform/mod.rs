@@ -211,15 +211,21 @@ fn convert_function(func: &FuncDecl, context: &mut Context, settings: &mut Setti
     let transform_context = TransformContext {
         default_function_return,
     };
+    let docs = func
+        .docs
+        .iter()
+        .map(|doc| doc.text.to_string() + "\n")
+        .collect::<Vec<_>>()
+        .join("");
     let func = if let Some(body) = &func.body {
         let mut statements = convert_block_stmt(body, context, settings, &transform_context);
         // We insert the initialisation code like variables that in go are declared in the function result at the top of the rust function body, after the opening brace.
         statements.insert_str(1, initialisation_code.as_str());
         // Note that `convert_block_stmt` wraps the block in braces so we don't need to wrap the body of the function in braces here
-        format!("{pub_decl}{signature}{statements}")
+        format!("{docs}{pub_decl}{signature}{statements}")
     } else {
         // If there is no function body then the function must be declared externally so we do the best to do the same in rust.
-        format!("unsafe extern \"C\" {{{pub_decl}{signature};}}")
+        format!("unsafe extern \"C\" {{{docs}{pub_decl}{signature};}}")
     };
     if let Some(recv) = recv {
         let recv_type = &recv[0].typ;
@@ -594,10 +600,6 @@ mod tests {
 
     use gosyn::Parser;
 
-    use crate::hooks::apply::pre;
-    use crate::hooks::pre::{
-        replace_make_with_default, return_slice_to_vec, transform_switches_with_fallthrough_to_if,
-    };
     use crate::type_inference::scope_resolution::find_idents_in_file;
     use crate::type_inference::type_assignment::infer_types_for_file;
     use crate::{Context, global_data::Settings, transform::convert_source, type_inference::Scope};
