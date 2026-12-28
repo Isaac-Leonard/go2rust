@@ -36,7 +36,6 @@ pub fn convert_stmt(
         }
         Statement::Assign(assign) => {
             let mut extras = vec![];
-            // TODO We need to fix this to evaluate everything in the correct order.
             let (left, expected_types) = assign
                 .left
                 .iter()
@@ -70,14 +69,21 @@ pub fn convert_stmt(
                 let left = left.join(", ");
                 format!("({left})")
             };
-            let op: &str = assign.op.into();
             let right = if right.len() == 1 {
                 right[0].clone()
             } else {
                 let right = right.join(", ");
                 format!("({right})")
             };
-            format!("{left} {op} {right}")
+            match assign.op {
+                Operator::AndNotAssign => {
+                    format!("{left} &= !{right}")
+                }
+                op => {
+                    let op: &str = op.into();
+                    format!("{left} {op} {right}")
+                }
+            }
         }
         Statement::Declaration(decl) => match decl {
             DeclStmt::Type(typ_decl) => convert_type_decl(typ_decl, context, settings),
