@@ -43,7 +43,16 @@ fn test(dir: &Path) {
     .unwrap();
     let output_path = dir.join("output.rs");
     if let Ok(expected) = std::fs::read_to_string(&output_path) {
-        assert_eq!(got, expected);
+        let mut settings = insta::Settings::clone_current();
+        settings.set_snapshot_path(dir);
+        settings.set_omit_expression(true);
+        settings.set_prepend_module_to_snapshot(false);
+        settings.set_snapshot_suffix("");
+        settings._private_inner_mut();
+
+        settings.bind(|| {
+            insta::assert_binary_snapshot!("output.rs", got.into());
+        });
     } else {
         std::fs::write(output_path, got).unwrap();
     }
