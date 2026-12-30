@@ -1,6 +1,6 @@
 fn test() {
     match x {
-        int => do_int_thing(),
-        float => do_float_thing(),
+        int(_) => do_int_thing(),
+        float(_) => do_float_thing(),
     }
 }

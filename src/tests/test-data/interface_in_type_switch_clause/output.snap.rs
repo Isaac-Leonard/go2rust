@@ -1,8 +1,6 @@
-fn test(){
-match tc {
-impl AnonymousInterface1(tc) => {
-
-}
-};
-{}
+fn test() {
+    match tc {
+        tc => {}
+    };
+    {}
 }

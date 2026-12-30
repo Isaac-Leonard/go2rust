@@ -294,15 +294,29 @@ fn convert_type_switch_stmt(
             .list
             .iter()
             .map(|cond| {
-                let cond = convert_unnamed_type(cond, context, settings, false, false).typ;
-                if let Some(decl) = &switch.decl {
-                    let decl = transform_ident(decl);
-                    format!("{cond}({decl})")
-                } else {
-                    cond
+                let decl = switch
+                    .decl
+                    .as_ref()
+                    .map(transform_ident)
+                    .unwrap_or("_".to_string());
+                match cond {
+                    Type::Interface(interface) => {
+                        // TODO both make this function return `WithExtraTypes` and also figure out how to implement go interfaces in rust correctly.
+                        // Traits isn't going to do everything they do.
+                        eprintln!(
+                            "Cannot properly convert interfaces in type switch conditions yet"
+                        );
+                        // This is needed to make sure we traverse scopes correctly.
+                        let _ = convert_unnamed_type(cond, context, settings, false, false).typ;
+                        decl
+                    }
+                    cond => {
+                        let typ = convert_unnamed_type(cond, context, settings, false, false).typ;
+                        format!("{typ}({decl})")
+                    }
                 }
             })
-            .collect::<Vec<_>>()
+            .collect::<Vec<String>>()
             .join(" | ");
         let context = &mut context.next_scope().unwrap();
         assert_eq!(context.scope.borrow().kind, ScopeKind::TypeSwitchBlock);
