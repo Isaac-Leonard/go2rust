@@ -234,7 +234,10 @@ fn apply_for_statement(stmt: &mut Statement, context: &mut Context, hooks: &Hook
 fn apply_for_variable_decl(var_decl: &mut Decl<VarSpec>, context: &mut Context, hooks: &Hooks) {
     for spec in &mut var_decl.specs {
         if let Some(typ) = &mut spec.typ {
-            apply_for_type(typ, context, hooks)
+            apply_for_type(typ, context, hooks);
+        }
+        for expr in &mut spec.values {
+            apply_for_expression(expr, context, hooks);
         }
     }
 }
@@ -243,6 +246,9 @@ fn apply_for_const_decl(const_decl: &mut Decl<ConstSpec>, context: &mut Context,
     for spec in &mut const_decl.specs {
         if let Some(typ) = &mut spec.typ {
             apply_for_type(typ, context, hooks)
+        }
+        for expr in &mut spec.values {
+            apply_for_expression(expr, context, hooks);
         }
     }
 }
