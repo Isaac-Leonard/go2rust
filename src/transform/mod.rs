@@ -10,7 +10,10 @@ use expressions::convert_expr;
 use proc_macro2::TokenStream;
 use quote::quote;
 use statements::convert_block_stmt;
-use types::{convert_go_type, convert_named_type, convert_type_element, convert_unnamed_type};
+use types::{
+    WithExtraTypeDecls, convert_go_type, convert_named_type, convert_type_element,
+    convert_unnamed_type,
+};
 
 use crate::{
     ast::{
@@ -146,12 +149,13 @@ pub fn convert_source(
     settings: &mut Settings,
 ) -> Result<TokenStream, String> {
     assert_eq!(context.scope.borrow().kind, ScopeKind::File);
+    let mut extras = vec![];
     let declarations = file
         .decl
         .iter()
-        .map(|decl| convert_decl(decl, context, settings))
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut source = declarations.join("\n");
+        .map(|decl| convert_decl(decl, context, settings).add_to(&mut extras))
+        .collect::<Vec<_>>();
+    let mut source = [extras, declarations].concat().join("\n");
 
     if settings.go_stdlib.is_some() {
         source = format!("use go_stdlib::*;\n{source}");
@@ -174,18 +178,21 @@ fn convert_decl(
     decl: &Declaration,
     context: &mut Context,
     settings: &mut Settings,
-) -> Result<String, String> {
+) -> WithExtraTypeDecls {
     match decl {
-        Declaration::Type(type_decl) => Ok(convert_type_decl(type_decl, context, settings)),
-        Declaration::Function(func_decl) => Ok(convert_function(func_decl, context, settings)),
-        Declaration::Const(const_decl) => Ok(convert_const_decl(const_decl, context, settings)),
-        Declaration::Variable(var_decl) => {
-            Ok(convert_variable_decl(var_decl, true, context, settings))
-        }
+        Declaration::Type(type_decl) => convert_type_decl(type_decl, context, settings),
+        Declaration::Function(func_decl) => convert_function(func_decl, context, settings),
+        Declaration::Const(const_decl) => convert_const_decl(const_decl, context, settings),
+        Declaration::Variable(var_decl) => convert_variable_decl(var_decl, true, context, settings),
     }
 }
 
-fn convert_function(func: &FuncDecl, context: &mut Context, settings: &mut Settings) -> String {
+fn convert_function(
+    func: &FuncDecl,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> WithExtraTypeDecls {
+    let mut extras = vec![];
     eprintln!("Transforming function {}", func.name.as_str());
     let context = &mut context.next_scope().unwrap();
     assert_eq!(context.scope.borrow().kind, ScopeKind::FunctionDecl);
@@ -227,7 +234,8 @@ fn convert_function(func: &FuncDecl, context: &mut Context, settings: &mut Setti
         .collect::<Vec<_>>()
         .join("");
     let func = if let Some(body) = &func.body {
-        let mut statements = convert_block_stmt(body, context, settings, &transform_context);
+        let mut statements =
+            convert_block_stmt(body, context, settings, &transform_context).add_to(&mut extras);
         // We insert the initialisation code like variables that in go are declared in the function result at the top of the rust function body, after the opening brace.
         statements.insert_str(1, initialisation_code.as_str());
         // Note that `convert_block_stmt` wraps the block in braces so we don't need to wrap the body of the function in braces here
@@ -236,7 +244,7 @@ fn convert_function(func: &FuncDecl, context: &mut Context, settings: &mut Setti
         // If there is no function body then the function must be declared externally so we do the best to do the same in rust.
         format!("unsafe extern \"C\" {{{docs}{pub_decl}{signature};}}")
     };
-    if let Some(recv) = recv {
+    let func = if let Some(recv) = recv {
         let recv_type = &recv[0].typ;
         // We need this so we don't generate lifetimes when we're just looking at the implementation on pointer types rather then if the type is a pointer.
         let lifetime_type = match recv_type {
@@ -258,7 +266,8 @@ fn convert_function(func: &FuncDecl, context: &mut Context, settings: &mut Setti
         format!("impl {lifetime}{recv_type}{lifetime} {{\n{func}\n}}")
     } else {
         func
-    }
+    };
+    WithExtraTypeDecls { extras, typ: func }
 }
 
 // Returns the rust function signature as the first argument and any code that needs to be inserted at the top of the function scope for the second argument, such as variable declarations from named_returns.
@@ -375,25 +384,28 @@ fn convert_type_decl(
     type_d: &Decl<TypeSpec>,
     context: &mut Context,
     settings: &mut Settings,
-) -> String {
+) -> WithExtraTypeDecls {
+    let mut extras = vec![];
     let mut type_decls = vec![];
     for spec in &type_d.specs {
         if !spec.params.is_empty() {
             // TODO We need to put these parameters into the outputed type definition.
             context.next_scope().unwrap();
         };
-        type_decls.extend(convert_named_type(
-            &spec.name, &spec.typ, spec.alias, context, settings,
-        ));
+        type_decls.push(
+            convert_named_type(&spec.name, &spec.typ, spec.alias, context, settings)
+                .add_to(&mut extras),
+        );
     }
-    type_decls.join("\n")
+    let decls = type_decls.join("\n");
+    WithExtraTypeDecls { extras, typ: decls }
 }
 
 pub fn convert_const_decl(
     const_decl: &Decl<ConstSpec>,
     context: &mut Context,
     settings: &mut Settings,
-) -> String {
+) -> WithExtraTypeDecls {
     let mut extras = vec![];
     let mut declarations = vec![];
     if is_iota_generator(const_decl, context) {
@@ -409,7 +421,7 @@ pub fn convert_const_decl(
             let typ =
                 convert_unnamed_type(&typ, context, settings, false, false).add_to(&mut extras);
             let typ = format!(": {typ}");
-            return const_decl
+            let decls = const_decl
                 .specs
                 .iter()
                 .flat_map(|spec| {
@@ -427,6 +439,7 @@ pub fn convert_const_decl(
                 .map(|(value, (pub_decl, name))| format!("{pub_decl}const {name}{typ} = {value};"))
                 .collect::<Vec<_>>()
                 .join("\n");
+            return WithExtraTypeDecls { extras, typ: decls };
         }
         if let [Expression::Call(Call { args, func, .. })] = &const_decl.specs[0].values.as_slice()
             && let [Expression::Ident(name)] = args.as_slice()
@@ -442,7 +455,7 @@ pub fn convert_const_decl(
                 });
             let typ = convert_go_type(typ, &mut context, settings, false).add_to(&mut extras);
             let typ = format!(": {typ}");
-            return const_decl
+            let decl = const_decl
                 .specs
                 .iter()
                 .flat_map(|spec| {
@@ -462,6 +475,7 @@ pub fn convert_const_decl(
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
+            return WithExtraTypeDecls { extras, typ: decl };
         }
     }
 
@@ -498,8 +512,8 @@ pub fn convert_const_decl(
             declarations.push(format!("{pub_decl}const {name}{typ} = {value};"))
         }
     }
-    extras.extend(declarations);
-    extras.join("\n")
+    let decls = declarations.join("\n");
+    WithExtraTypeDecls { extras, typ: decls }
 }
 
 /// Converts variable declarations to rust syntax.
@@ -517,7 +531,7 @@ pub fn convert_variable_decl(
     global: bool,
     context: &mut Context,
     settings: &mut Settings,
-) -> String {
+) -> WithExtraTypeDecls {
     let mut extras = vec![];
     let mut declarations = vec![];
     for spec in &var_decl.specs {
@@ -573,9 +587,9 @@ pub fn convert_variable_decl(
         }
     }
 
-    extras.extend(var_decl.docs.iter().map(|doc| doc.text.to_string()));
-    extras.extend(declarations);
-    extras.join("\n")
+    declarations.extend(var_decl.docs.iter().map(|doc| doc.text.to_string()));
+    let decls = declarations.join("\n");
+    WithExtraTypeDecls { extras, typ: decls }
 }
 
 /// Replaces names that are rust keywords with a safe replacement.

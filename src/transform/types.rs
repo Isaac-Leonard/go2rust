@@ -43,14 +43,14 @@ impl WithExtraTypeDecls {
 }
 
 /// Returns the rust representation of a type declaration for the specified type with the given name along with any anonymus types that were made while making the passed type.
-/// The anonymus type declarations appear first in the returned `Vec` with the one with the passed name being last.
 pub fn convert_named_type(
     name: &Ident,
     typ: &Type,
     alias: bool,
     context: &mut Context,
     settings: &mut Settings,
-) -> Vec<String> {
+) -> WithExtraTypeDecls {
+    let mut extras = vec![];
     let pub_decl = if name.as_str().chars().next().unwrap().is_uppercase() {
         "pub "
     } else {
@@ -63,12 +63,12 @@ pub fn convert_named_type(
             let typ = convert_name(t_name);
             if alias {
                 let name = transform_ident(&name);
-                vec![format!("{pub_decl}type {name}{lifetime_decl} = {typ};")]
+                WithExtraTypeDecls::single(format!("{pub_decl}type {name}{lifetime_decl} = {typ};"))
             } else {
                 let name = transform_ident(&name);
-                vec![format!(
+                WithExtraTypeDecls::single(format!(
                     "#[derive(Default)]\n{pub_decl}struct {name}{lifetime_decl}({typ});"
-                )]
+                ))
             }
         }
         Type::Struct(struct_t) => convert_struct(
@@ -86,11 +86,11 @@ pub fn convert_named_type(
         other => {
             // There is nothing special about the remaining types so we can use normal rust type declaration syntax for them and not provide lifetime anotations.
             // TODO Investigate making these not just type aliases.
-            let WithExtraTypeDecls { typ, mut extras } =
-                convert_unnamed_type(other, context, settings, false, has_lifetime);
+            let typ = convert_unnamed_type(other, context, settings, false, has_lifetime)
+                .add_to(&mut extras);
             let name = transform_ident(name);
-            extras.push(format!("{pub_decl}type {name}{lifetime_decl} = {typ};"));
-            extras
+            let decl = format!("{pub_decl}type {name}{lifetime_decl} = {typ};");
+            WithExtraTypeDecls { extras, typ: decl }
         }
     }
 }
@@ -102,7 +102,8 @@ fn convert_interface(
     settings: &mut Settings,
     pub_decl: &str,
     infered: bool,
-) -> Vec<String> {
+) -> WithExtraTypeDecls {
+    let mut extras = vec![];
     let type_elements = interface_type
         .elements
         .iter()
@@ -111,7 +112,6 @@ fn convert_interface(
             _ => None,
         })
         .collect::<Vec<_>>();
-    let mut extras = vec![];
     let requirements = match type_elements.as_slice() {
         [] => "".to_string(),
         other => {
@@ -167,8 +167,7 @@ fn convert_interface(
         .join("\n");
     let name = transform_ident(name);
     let typ = format!("{pub_decl}trait {name}{requirements} {{\n{methods}\n}}");
-    extras.push(typ);
-    extras
+    WithExtraTypeDecls { extras, typ }
 }
 
 pub fn convert_go_type(
@@ -214,6 +213,7 @@ pub fn convert_unnamed_type(
     infered: bool,
     include_lifetime: bool,
 ) -> WithExtraTypeDecls {
+    let mut extras = vec![];
     // The surrounding type might need lifetime anotations somewhere in it, but possibly not here.
     // TODO, this is probably expensive and should be optimised.
     let include_lifetime = include_lifetime && type_has_lifetime(typ, context);
@@ -227,7 +227,6 @@ pub fn convert_unnamed_type(
             }
         }
         Type::Instantiated(InstantiatedType { name, arguments }) => {
-            let mut extras = vec![];
             // TODO figure out how to include lifetimes properly here
             let typ = convert_name(name);
             let arguments = arguments
@@ -243,7 +242,7 @@ pub fn convert_unnamed_type(
         }
         Type::Struct(struct_t) => {
             let name = generate_type_name(AnonymousType::Struct(struct_t), settings);
-            let extras = convert_struct(
+            let struct_ = convert_struct(
                 &name,
                 struct_t,
                 context,
@@ -251,7 +250,9 @@ pub fn convert_unnamed_type(
                 "pub ",
                 infered,
                 include_lifetime,
-            );
+            )
+            .add_to(&mut extras);
+            extras.push(struct_);
             let typ = transform_ident(&name);
             WithExtraTypeDecls { extras, typ }
         }
@@ -311,9 +312,12 @@ pub fn convert_unnamed_type(
         }
         Type::Interface(interface_type) => {
             let name = generate_type_name(AnonymousType::Interface(interface_type), settings);
-            let extras =
-                convert_interface(&name, interface_type, context, settings, "pub ", infered);
+            let interface =
+                convert_interface(&name, interface_type, context, settings, "pub ", infered)
+                    .add_to(&mut extras);
+            extras.push(interface);
             let name = transform_ident(&name);
+            // TODO this needs to be done contextually
             let typ = format!("impl {name}");
             WithExtraTypeDecls { typ, extras }
         }
@@ -452,8 +456,8 @@ pub fn convert_struct(
     pub_decl: &str,
     infered: bool,
     include_lifetime: bool,
-) -> Vec<String> {
-    let mut decls = vec![];
+) -> WithExtraTypeDecls {
+    let mut extras = vec![];
     let lifetime_decl = if include_lifetime { "<'a>" } else { "" };
     let derives = "#[derive(Default)]";
     let name = transform_ident(name);
@@ -464,7 +468,7 @@ pub fn convert_struct(
             Field::Named(field) => {
                 let typ =
                     convert_unnamed_type(&field.typ, context, settings, infered, include_lifetime)
-                        .add_to(&mut decls);
+                        .add_to(&mut extras);
                 for name in &field.name {
                     let name = transform_ident(name);
                     fields.push(format!("pub {name}: {typ},",));
@@ -476,7 +480,7 @@ pub fn convert_struct(
                 for arg in &field.type_args {
                     let typ =
                         convert_unnamed_type(arg, context, settings, infered, include_lifetime)
-                            .add_to(&mut decls);
+                            .add_to(&mut extras);
                     arguments.push(typ);
                 }
                 let arguments = if !arguments.is_empty() {
@@ -498,8 +502,7 @@ pub fn convert_struct(
     }
     let fields = fields.join("\n");
     let typ = format!("{derives}\n{header}{{\n{fields}\n}}");
-    decls.push(typ);
-    decls
+    WithExtraTypeDecls { extras, typ }
 }
 
 pub fn convert_type_element(

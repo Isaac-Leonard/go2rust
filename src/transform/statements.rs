@@ -2,8 +2,8 @@ use gosyn::token::{Keyword, Operator};
 
 use crate::{
     ast::{
-        BlockStmt, BranchStmt, DeclStmt, ExprSwitchStmt, Expression, ForStmt, IfStmt, RangeStmt,
-        ReturnStmt, ShortVarDecl, Statement, SwitchStmt, Type, TypeSwitchStmt,
+        BlockStmt, BranchStmt, DeclStmt, ExprSwitchStmt, Expression, ForStmt, IfStmt, LabeledStmt,
+        RangeStmt, ReturnStmt, ShortVarDecl, Statement, SwitchStmt, Type, TypeSwitchStmt,
     },
     global_data::Settings,
     transform::{expressions::convert_call, transform_ident},
@@ -13,8 +13,10 @@ use crate::{
 };
 
 use super::{
-    context::TransformContext, convert_const_decl, convert_type_decl, convert_variable_decl,
-    expressions::convert_expr, types::convert_unnamed_type,
+    context::TransformContext,
+    convert_const_decl, convert_type_decl, convert_variable_decl,
+    expressions::convert_expr,
+    types::{WithExtraTypeDecls, convert_unnamed_type},
 };
 
 pub fn convert_stmt(
@@ -22,9 +24,9 @@ pub fn convert_stmt(
     context: &mut Context,
     settings: &mut Settings,
     transform_context: &TransformContext,
-) -> String {
+) -> WithExtraTypeDecls {
     match stmt {
-        Statement::Expr(expr) => convert_expr(&expr.expr, &GoType::Unknown, context, settings).typ,
+        Statement::Expr(expr) => convert_expr(&expr.expr, &GoType::Unknown, context, settings),
         Statement::Block(block) => convert_block_stmt(
             block,
             &mut context.next_scope().unwrap(),
@@ -75,7 +77,7 @@ pub fn convert_stmt(
                 let right = right.join(", ");
                 format!("({right})")
             };
-            match assign.op {
+            let stmt = match assign.op {
                 Operator::AndNotAssign => {
                     format!("{left} &= !{right}")
                 }
@@ -83,7 +85,8 @@ pub fn convert_stmt(
                     let op: &str = op.into();
                     format!("{left} {op} {right}")
                 }
-            }
+            };
+            WithExtraTypeDecls { extras, typ: stmt }
         }
         Statement::Declaration(decl) => match decl {
             DeclStmt::Type(typ_decl) => convert_type_decl(typ_decl, context, settings),
@@ -100,25 +103,14 @@ pub fn convert_stmt(
         Statement::Range(range_stmt) => {
             convert_range_stmt(range_stmt, context, settings, transform_context)
         }
-        Statement::Empty(_) => "{}".to_string(),
+        Statement::Empty(_) => WithExtraTypeDecls::single_str("{}"),
         Statement::Branch(branch) => convert_branch_stmt(branch, settings),
         Statement::Switch(switch) => convert_switch(switch, context, settings, transform_context),
         Statement::Defer(defer_stmt) => {
-            let call = convert_call(&defer_stmt.call, context, settings).typ;
-            format!("let _defer = core::mem::DropGuard::new((), || {call});")
+            convert_defer_stmt(defer_stmt, context, settings, transform_context)
         }
-        Statement::Go(go_stmt) => {
-            let call = convert_call(&go_stmt.call, context, settings).typ;
-            format!("std::thread::spawn(|| {call})")
-        }
-        Statement::IncDec(inc_dec_stmt) => {
-            let exp = convert_expr(&inc_dec_stmt.expr, &GoType::int(), context, settings).typ;
-            match inc_dec_stmt.op {
-                Operator::Inc => format!("{exp} += 1"),
-                Operator::Dec => format!("{exp} -= 1"),
-                other => panic!("Can only have -- or ++ in IncDec statement, got: {other:?}"),
-            }
-        }
+        Statement::Go(go_stmt) => convert_go_stmt(go_stmt, context, settings, transform_context),
+        Statement::IncDec(inc_dec_stmt) => convert_inc_dec_stmt(inc_dec_stmt, context, settings),
         Statement::Select(select) => {
             transform_select_statement(select, context, settings, transform_context)
         }
@@ -129,15 +121,11 @@ pub fn convert_stmt(
             // TODO Infer type here
             let value = convert_expr(&send_stmt.value, &GoType::Unknown, context, settings)
                 .add_to(&mut extras);
-            format!("{expr}.send({value})")
+            let stmt = format!("{expr}.send({value})");
+            WithExtraTypeDecls { typ: stmt, extras }
         }
         Statement::Label(labeled_stmt) => {
-            let stmt = convert_stmt(&labeled_stmt.stmt, context, settings, transform_context);
-            let name = transform_ident(&labeled_stmt.name);
-            match *labeled_stmt.stmt {
-                Statement::Range(_) | Statement::For(_) => format!("'{name}: {stmt}"),
-                _ => format!("label![{name}];\n{stmt}"),
-            }
+            convert_label_stmt(labeled_stmt, context, settings, transform_context)
         }
     }
 }
@@ -147,14 +135,16 @@ pub fn convert_block_stmt(
     context: &mut Context,
     settings: &mut Settings,
     transform_context: &TransformContext,
-) -> String {
+) -> WithExtraTypeDecls {
+    let mut extras = vec![];
     let statements = block
         .list
         .iter()
-        .map(|stmt| convert_stmt(stmt, context, settings, transform_context))
+        .map(|stmt| convert_stmt(stmt, context, settings, transform_context).add_to(&mut extras))
         .collect::<Vec<_>>()
         .join(";\n");
-    format!("{{\n{statements}\n}}")
+    let stmt = format!("{{\n{statements}\n}}");
+    WithExtraTypeDecls { extras, typ: stmt }
 }
 
 fn convert_switch(
@@ -162,7 +152,7 @@ fn convert_switch(
     context: &mut Context,
     settings: &mut Settings,
     transform_context: &TransformContext,
-) -> String {
+) -> WithExtraTypeDecls {
     match switch {
         SwitchStmt::Expr(expr_switch) => {
             convert_expr_switch_stmt(expr_switch, context, settings, transform_context)
@@ -178,7 +168,7 @@ fn convert_expr_switch_stmt(
     context: &mut Context,
     settings: &mut Settings,
     transform_context: &TransformContext,
-) -> String {
+) -> WithExtraTypeDecls {
     let mut extras = vec![];
     let context = &mut context.next_scope().unwrap();
     assert_eq!(context.scope.borrow().kind, ScopeKind::ExprSwitch);
@@ -191,7 +181,7 @@ fn convert_expr_switch_stmt(
     let init = switch
         .init
         .as_ref()
-        .map(|init| convert_stmt(init, context, settings, transform_context));
+        .map(|init| convert_stmt(init, context, settings, transform_context).add_to(&mut extras));
     let switch = if convert_to_if {
         let tag = switch
             .tag
@@ -220,7 +210,9 @@ fn convert_expr_switch_stmt(
             let block = case
                 .body
                 .iter()
-                .map(|stmt| convert_stmt(stmt, context, settings, transform_context))
+                .map(|stmt| {
+                    convert_stmt(stmt, context, settings, transform_context).add_to(&mut extras)
+                })
                 .collect::<Vec<_>>()
                 .join(";\n");
             let if_keyword = match case.tok {
@@ -234,7 +226,6 @@ fn convert_expr_switch_stmt(
     } else {
         // Unwrap is safe here as we have already checked that tag exists when checking if we should convert to an if statement or not.
         let tag = switch.tag.as_ref().unwrap();
-        let expected_type = infer_type_for_expression(tag, context).0;
         let tag = convert_expr(tag, &GoType::Unknown, context, settings).add_to(&mut extras);
         let mut cases = vec![];
         for case in &switch.block.body {
@@ -252,7 +243,9 @@ fn convert_expr_switch_stmt(
             let block = case
                 .body
                 .iter()
-                .map(|stmt| convert_stmt(stmt, context, settings, transform_context))
+                .map(|stmt| {
+                    convert_stmt(stmt, context, settings, transform_context).add_to(&mut extras)
+                })
                 .collect::<Vec<_>>()
                 .join(";\n");
             // We don't know what statement finishes the block and some, like return statements require a trailing semicolon in match branches so we take the simple route and just wrap all branches in braces.
@@ -267,10 +260,14 @@ fn convert_expr_switch_stmt(
         let cases = cases.join("\n");
         format!("match {tag} {{\n{cases}\n}}")
     };
-    if let Some(init) = init {
+    let switch = if let Some(init) = init {
         format!("{{\n{init};\n{switch}\n}}")
     } else {
         switch
+    };
+    WithExtraTypeDecls {
+        extras,
+        typ: switch,
     }
 }
 
@@ -279,14 +276,14 @@ fn convert_type_switch_stmt(
     context: &mut Context,
     settings: &mut Settings,
     transform_context: &TransformContext,
-) -> String {
+) -> WithExtraTypeDecls {
     let mut extras = vec![];
     let context = &mut context.next_scope().unwrap();
     assert_eq!(context.scope.borrow().kind, ScopeKind::TypeSwitch);
     let init = switch
         .init
         .as_ref()
-        .map(|init| convert_stmt(init, context, settings, transform_context));
+        .map(|init| convert_stmt(init, context, settings, transform_context).add_to(&mut extras));
     let tag = convert_expr(&switch.tag, &GoType::Unknown, context, settings).add_to(&mut extras);
     let mut cases = vec![];
     for case in &switch.block.body {
@@ -323,7 +320,9 @@ fn convert_type_switch_stmt(
         let block = case
             .body
             .iter()
-            .map(|stmt| convert_stmt(stmt, context, settings, transform_context))
+            .map(|stmt| {
+                convert_stmt(stmt, context, settings, transform_context).add_to(&mut extras)
+            })
             .collect::<Vec<_>>()
             .join(";\n");
         // We don't know what statement finishes the block and some, like return statements require a trailing semicolon in match branches so we take the simple route and just wrap all branches in braces.
@@ -337,10 +336,14 @@ fn convert_type_switch_stmt(
     }
     let cases = cases.join("\n");
     let switch = format!("match {tag} {{\n{cases}\n}}");
-    if let Some(init) = init {
+    let switch = if let Some(init) = init {
         format!("{{\n{init};\n{switch}\n}}")
     } else {
         switch
+    };
+    WithExtraTypeDecls {
+        extras,
+        typ: switch,
     }
 }
 
@@ -349,7 +352,8 @@ fn transform_select_statement(
     context: &mut Context,
     settings: &mut Settings,
     transform_context: &TransformContext,
-) -> String {
+) -> WithExtraTypeDecls {
+    let mut extras = vec![];
     let body = select
         .body
         .body
@@ -363,7 +367,9 @@ fn transform_select_statement(
                     Statement::ShortVarDecl(decl) => {
                         convert_short_variable_decl_as_pattern(decl, context, settings)
                     }
-                    _ => convert_stmt(comm, context, settings, transform_context),
+                    _ => {
+                        convert_stmt(comm, context, settings, transform_context).add_to(&mut extras)
+                    }
                 }
             } else {
                 "else".to_string()
@@ -371,14 +377,20 @@ fn transform_select_statement(
             let handler = clause
                 .body
                 .iter()
-                .map(|stmt| convert_stmt(stmt, context, settings, transform_context))
+                .map(|stmt| {
+                    convert_stmt(stmt, context, settings, transform_context).add_to(&mut extras)
+                })
                 .collect::<Vec<_>>()
                 .join(";\n");
             format!("{comm} => {{\n{handler}\n}}")
         })
         .collect::<Vec<_>>()
         .join("\n");
-    format!("select!{{\n{body}\n}}")
+    let select = format!("select!{{\n{body}\n}}");
+    WithExtraTypeDecls {
+        extras,
+        typ: select,
+    }
 }
 
 /// Converts variable short form declarations to rust syntax.
@@ -394,7 +406,7 @@ fn convert_short_variable_decl(
     decl: &ShortVarDecl,
     context: &mut Context,
     settings: &mut Settings,
-) -> String {
+) -> WithExtraTypeDecls {
     let mut extras = vec![];
     let (names, expected_types) = decl
         .name
@@ -438,8 +450,7 @@ fn convert_short_variable_decl(
     };
 
     let decl = format!("let {names} = {values};");
-    extras.push(decl);
-    extras.join("\n")
+    WithExtraTypeDecls { extras, typ: decl }
 }
 
 /// Converts variable short form declarations to rust patterns for the select statement.
@@ -472,9 +483,9 @@ fn convert_range_stmt(
     context: &mut Context,
     settings: &mut Settings,
     transform_context: &TransformContext,
-) -> String {
+) -> WithExtraTypeDecls {
     let mut extras = vec![];
-    let mut key_and_val = range_stmt.key.is_some() && range_stmt.value.is_some();
+    let key_and_val = range_stmt.key.is_some() && range_stmt.value.is_some();
     let expr =
         convert_expr(&range_stmt.expr, &GoType::Unknown, context, settings).add_to(&mut extras);
     let (expr_type, expr_context) = infer_type_for_expression(&range_stmt.expr, context);
@@ -513,10 +524,12 @@ fn convert_range_stmt(
         (None, None) => "_".to_string(),
     };
 
-    let body = convert_block_stmt(&range_stmt.body, context, settings, transform_context);
+    let body = convert_block_stmt(&range_stmt.body, context, settings, transform_context)
+        .add_to(&mut extras);
 
     // TODO We need to find a way to assign the variables outside of the loop scope if a simple "=" operator is used instead of ":=" for the range expression.
-    format!("for {decl} in {expr} {body}")
+    let stmt = format!("for {decl} in {expr} {body}");
+    WithExtraTypeDecls { typ: stmt, extras }
 }
 
 fn convert_for_stmt(
@@ -524,34 +537,38 @@ fn convert_for_stmt(
     context: &mut Context,
     settings: &mut Settings,
     transform_context: &TransformContext,
-) -> String {
+) -> WithExtraTypeDecls {
     let context = &mut context.next_scope().unwrap();
     assert_eq!(context.scope.borrow().kind, ScopeKind::For);
+    let mut extras = vec![];
     let (loop_keyword, condition) = if let Some(cond) = &for_stmt.cond {
         (
             "while",
-            convert_stmt(cond, context, settings, transform_context),
+            convert_stmt(cond, context, settings, transform_context).add_to(&mut extras),
         )
     } else {
         ("loop", String::new())
     };
 
-    let mut body = convert_block_stmt(&for_stmt.body, context, settings, transform_context);
+    let mut body = convert_block_stmt(&for_stmt.body, context, settings, transform_context)
+        .add_to(&mut extras);
     if let Some(post) = &for_stmt.post {
-        let post = convert_stmt(post, context, settings, transform_context);
+        let post = convert_stmt(post, context, settings, transform_context).add_to(&mut extras);
         // We run the post condition at the end of the body, it's not as clean but it does the same job
         body = format!("{{\n{body};\n{post}\n}}");
     }
 
     let loop_stmt = format!("{loop_keyword} {condition}{body}");
 
-    if let Some(init) = &for_stmt.init {
-        let init = convert_stmt(init, context, settings, transform_context);
+    let stmt = if let Some(init) = &for_stmt.init {
+        let init = convert_stmt(init, context, settings, transform_context).add_to(&mut extras);
         // We must put the init statement and following for block in it's own scope as variables declared in go init statements are local to the scope of the for statement they are declared for, hence the extra surrounding braces.
         format!("{{\n{init}\n{loop_stmt}\n}}")
     } else {
         loop_stmt
-    }
+    };
+
+    WithExtraTypeDecls { extras, typ: stmt }
 }
 
 fn convert_if_stmt(
@@ -559,14 +576,14 @@ fn convert_if_stmt(
     context: &mut Context,
     settings: &mut Settings,
     transform_context: &TransformContext,
-) -> String {
+) -> WithExtraTypeDecls {
     let mut extras = vec![];
     eprintln!("Scope kind entering if {:?}", context.scope.borrow().kind);
     let context = &mut context.next_scope().unwrap();
     assert_eq!(context.scope.borrow().kind, ScopeKind::If);
     // We must process this now even though we insert it in the output later as the init statement may include sub scopes such as function literals that we must traverse in order.
     let init = if let Some(init) = &if_stmt.init {
-        let init = convert_stmt(init, context, settings, transform_context);
+        let init = convert_stmt(init, context, settings, transform_context).add_to(&mut extras);
         // decl statements have semicolons inserted by default but others don't so we must insert one here.
         Some(format!("{init};"))
     } else {
@@ -578,24 +595,27 @@ fn convert_if_stmt(
         &mut context.next_scope().unwrap(),
         settings,
         transform_context,
-    );
+    )
+    .add_to(&mut extras);
     let else_ = if let Some(else_) = &if_stmt.else_ {
-        let else_ = convert_stmt(else_, context, settings, transform_context);
+        let else_ = convert_stmt(else_, context, settings, transform_context).add_to(&mut extras);
         // The else statement is either an if statement or a block statement so the formatting will work the same in rust as it will for go with braces and we don't need to do anything special.
         format!(" else {else_}")
     } else {
         String::new()
     };
 
-    if let Some(init) = init {
+    let stmt = if let Some(init) = init {
         // We must put the init statement and following if block in it's own scope as variables declared in go init statements are local to the scope of the if statement they are declared for, hence the extra surrounding braces.
         format!("{{\n{init}\nif {cond} {body}{else_}\n}}")
     } else {
         format!("if {cond} {body}{else_}")
-    }
+    };
+
+    WithExtraTypeDecls { extras, typ: stmt }
 }
 
-fn convert_branch_stmt(branch: &BranchStmt, settings: &mut Settings) -> String {
+fn convert_branch_stmt(branch: &BranchStmt, _settings: &mut Settings) -> WithExtraTypeDecls {
     let label = branch.ident.as_ref().map(transform_ident);
     let control_flow = match &branch.key {
         Keyword::Continue => "continue",
@@ -603,12 +623,12 @@ fn convert_branch_stmt(branch: &BranchStmt, settings: &mut Settings) -> String {
         Keyword::Goto => {
             eprint!("Warning: Cannot convert goto statements, inserting stub macro instead");
             // Return early here due to macro invocation instead of normal control flow construct.
-            return format!("goto![{}]", label.unwrap());
+            return WithExtraTypeDecls::single(format!("goto![{}]", label.unwrap()));
         }
         other => panic!("Unexpected keyword {other:?} found in branch statement"),
     };
     let label = label.map(|label| format!(" '{label}")).unwrap_or_default();
-    format!("{control_flow}{label};")
+    WithExtraTypeDecls::single(format!("{control_flow}{label};"))
 }
 
 fn transform_return_statement(
@@ -616,9 +636,9 @@ fn transform_return_statement(
     context: &mut Context,
     settings: &mut Settings,
     transform_context: &TransformContext,
-) -> String {
+) -> WithExtraTypeDecls {
     let mut extras = vec![];
-    match ret.ret.as_slice() {
+    let ret = match ret.ret.as_slice() {
         [] => match &transform_context.default_function_return {
             None => "return;".to_string(),
             Some(variables) => match variables
@@ -647,5 +667,64 @@ fn transform_return_statement(
                 .join(", ");
             format!("return ({exprs});")
         }
-    }
+    };
+    WithExtraTypeDecls { extras, typ: ret }
+}
+
+fn convert_label_stmt(
+    labeled_stmt: &LabeledStmt,
+    context: &mut Context,
+    settings: &mut Settings,
+    transform_context: &TransformContext,
+) -> WithExtraTypeDecls {
+    let mut extras = vec![];
+    let stmt =
+        convert_stmt(&labeled_stmt.stmt, context, settings, transform_context).add_to(&mut extras);
+    let name = transform_ident(&labeled_stmt.name);
+    let stmt = match *labeled_stmt.stmt {
+        Statement::Range(_) | Statement::For(_) => format!("'{name}: {stmt}"),
+        _ => format!("label![{name}];\n{stmt}"),
+    };
+    WithExtraTypeDecls { extras, typ: stmt }
+}
+
+fn convert_inc_dec_stmt(
+    inc_dec_stmt: &crate::ast::IncDecStmt,
+    context: &mut Context,
+    settings: &mut Settings,
+) -> WithExtraTypeDecls {
+    let mut extras = vec![];
+    let exp =
+        convert_expr(&inc_dec_stmt.expr, &GoType::int(), context, settings).add_to(&mut extras);
+    let stmt = match inc_dec_stmt.op {
+        Operator::Inc => format!("{exp} += 1"),
+        Operator::Dec => format!("{exp} -= 1"),
+        other => panic!("Can only have -- or ++ in IncDec statement, got: {other:?}"),
+    };
+    WithExtraTypeDecls { typ: stmt, extras }
+}
+
+fn convert_go_stmt(
+    go_stmt: &crate::ast::GoStmt,
+    context: &mut Context,
+    settings: &mut Settings,
+    _transform_context: &TransformContext,
+) -> WithExtraTypeDecls {
+    let mut extras = vec![];
+    let call = convert_call(&go_stmt.call, context, settings).add_to(&mut extras);
+    let stmt = format!("std::thread::spawn(|| {call})");
+
+    WithExtraTypeDecls { extras, typ: stmt }
+}
+
+fn convert_defer_stmt(
+    defer_stmt: &crate::ast::DeferStmt,
+    context: &mut Context,
+    settings: &mut Settings,
+    _transform_context: &TransformContext,
+) -> WithExtraTypeDecls {
+    let mut extras = vec![];
+    let call = convert_call(&defer_stmt.call, context, settings).add_to(&mut extras);
+    let stmt = format!("let _defer = core::mem::DropGuard::new((), || {call});");
+    WithExtraTypeDecls { extras, typ: stmt }
 }

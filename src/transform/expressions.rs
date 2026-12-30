@@ -321,7 +321,8 @@ fn convert_function_literal(
     let transform_context = TransformContext {
         default_function_return,
     };
-    let statements = convert_block_stmt(&func.body, context, settings, &transform_context);
+    let statements =
+        convert_block_stmt(&func.body, context, settings, &transform_context).add_to(&mut extras);
     // Note that `convert_block_stmt` wraps the block in braces so we don't need to wrap the body of the function in braces here
     let funtion = format!("|{params}|{result}{statements}");
     WithExtraTypeDecls {
@@ -336,12 +337,12 @@ fn convert_composite_literal(
     settings: &mut Settings,
     infered: bool,
 ) -> WithExtraTypeDecls {
+    let mut extras = vec![];
     let include_lifetime = lit
         .typ
         .as_ref()
         .is_some_and(|typ| type_has_lifetime(typ, context));
 
-    let lifetime_decl = if include_lifetime { "<'a>" } else { "" };
     match &lit.typ {
         None => convert_lit_value(&lit.val, context, settings),
         Some(typ) => match typ {
@@ -378,18 +379,12 @@ fn convert_composite_literal(
             Type::Array(arr) => {
                 convert_array_literal(arr, &lit.val, context, settings, infered, include_lifetime)
             }
-            Type::Slice(slice) => convert_slice_literal(
-                slice,
-                &lit.val,
-                context,
-                settings,
-                infered,
-                // TODO check if theres a better way to do this, currently it's guaranteed to be true because this is a slice even if the elements don't need lifetimes
-                include_lifetime,
-            ),
+            Type::Slice(slice) => {
+                convert_slice_literal(slice, &lit.val, context, settings, infered)
+            }
             Type::Struct(struct_type) => {
                 let name = generate_type_name(AnonymousType::Struct(struct_type), settings);
-                let mut extras = convert_struct(
+                let typ = convert_struct(
                     &name,
                     struct_type,
                     context,
@@ -397,7 +392,9 @@ fn convert_composite_literal(
                     "pub ",
                     infered,
                     include_lifetime,
-                );
+                )
+                .add_to(&mut extras);
+                extras.push(typ);
                 let struct_literal =
                     convert_struct_literal(&name, &lit.val, context, settings, infered)
                         .add_to(&mut extras);
@@ -751,7 +748,6 @@ fn convert_slice_literal(
     context: &mut Context,
     settings: &mut Settings,
     infered: bool,
-    include_lifetime: bool,
 ) -> WithExtraTypeDecls {
     let mut extras = vec![];
     let el_type =
