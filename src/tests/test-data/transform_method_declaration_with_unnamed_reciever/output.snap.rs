@@ -1,5 +1,3 @@
 impl Box {
-pub fn test(&self){
-
-}
+    pub fn test(&self) {}
 }

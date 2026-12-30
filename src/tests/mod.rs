@@ -41,6 +41,9 @@ fn test(dir: &Path) {
         &mut Settings::default(),
     )
     .unwrap();
+    let syntax_tree = syn::parse_str(&got).unwrap();
+    let got = prettyplease::unparse(&syntax_tree);
+
     let mut settings = insta::Settings::clone_current();
     settings.set_snapshot_path(dir);
     settings.set_omit_expression(true);

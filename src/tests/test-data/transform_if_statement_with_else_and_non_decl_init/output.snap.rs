@@ -1,10 +1,6 @@
-fn test(){
-{
-a = calc();
-if a > b {
-do_thing()
-} else {
-do_other_thing()
-}
-}
+fn test() {
+    {
+        a = calc();
+        if a > b { do_thing() } else { do_other_thing() }
+    }
 }

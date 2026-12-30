@@ -1,3 +1,3 @@
-fn test(){
-std::thread::spawn(|| x())
+fn test() {
+    std::thread::spawn(|| x())
 }

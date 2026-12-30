@@ -1,3 +1,1 @@
-fn test(b: &mut Box){
-
-}
+fn test(b: &mut Box) {}

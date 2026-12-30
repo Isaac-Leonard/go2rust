@@ -1,5 +1,3 @@
-fn test(){
-Point {
-
-}
+fn test() {
+    Point {}
 }

@@ -1,5 +1,3 @@
-fn test(){
-for _ in array {
-
-}
+fn test() {
+    for _ in array {}
 }

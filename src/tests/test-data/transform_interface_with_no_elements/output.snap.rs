@@ -1,3 +1,1 @@
-trait test {
-
-}
+trait test {}

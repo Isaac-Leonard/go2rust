@@ -1,3 +1,3 @@
-fn test()->int{
-1 + 2
+fn test() -> int {
+    1 + 2
 }

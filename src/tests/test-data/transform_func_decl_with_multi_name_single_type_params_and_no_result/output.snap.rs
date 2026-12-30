@@ -1,3 +1,1 @@
-fn test(a: i64, b: i64){
-
-}
+fn test(a: i64, b: i64) {}

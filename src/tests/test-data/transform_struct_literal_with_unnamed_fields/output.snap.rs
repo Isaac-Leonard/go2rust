@@ -1,3 +1,3 @@
-fn test(){
-Point::new(4, 2)
+fn test() {
+    Point::new(4, 2)
 }

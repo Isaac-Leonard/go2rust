@@ -1,3 +1,3 @@
-fn test(){
-(a, b) = getValues()
+fn test() {
+    (a, b) = getValues();
 }

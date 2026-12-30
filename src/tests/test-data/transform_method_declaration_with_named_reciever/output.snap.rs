@@ -1,5 +1,5 @@
 impl Box {
-pub fn test(&self){let mut b = self;
-
-}
+    pub fn test(&self) {
+        let mut b = self;
+    }
 }

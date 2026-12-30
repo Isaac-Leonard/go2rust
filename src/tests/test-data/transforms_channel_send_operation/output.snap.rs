@@ -1,3 +1,3 @@
-fn test(){
-channel.send(msg)
+fn test() {
+    channel.send(msg)
 }

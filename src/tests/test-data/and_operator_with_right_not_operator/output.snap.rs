@@ -1,3 +1,3 @@
-fn test(){
-n += wasSpace & !isSpace
+fn test() {
+    n += wasSpace & !isSpace;
 }

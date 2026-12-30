@@ -1,5 +1,3 @@
-fn test(){
-while i < 10{
-
-}
+fn test() {
+    while i < 10 {}
 }

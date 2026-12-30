@@ -1,3 +1,1 @@
-fn test(b: (Box)){
-
-}
+fn test(b: (Box)) {}

@@ -1,3 +1,1 @@
-fn myFunc(){
-
-}
+fn myFunc() {}

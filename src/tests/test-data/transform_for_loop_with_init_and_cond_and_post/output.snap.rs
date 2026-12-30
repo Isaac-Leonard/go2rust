@@ -1,11 +1,9 @@
-fn test(){
-{
-let mut i = 0;
-while i < 10{
-{
-
-};
-i += 1
-}
-}
+fn test() {
+    {
+        let mut i = 0;
+        while i < 10 {
+            {};
+            i += 1;
+        }
+    }
 }

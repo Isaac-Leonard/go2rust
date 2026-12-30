@@ -1,3 +1,3 @@
-fn test(){
-get_box().side_length
+fn test() {
+    get_box().side_length
 }

@@ -1,7 +1,6 @@
-fn test(){
-{
-let mut map = HashMap::<string, int>::new();
-
-map
-}
+fn test() {
+    {
+        let mut map = HashMap::<string, int>::new();
+        map
+    }
 }

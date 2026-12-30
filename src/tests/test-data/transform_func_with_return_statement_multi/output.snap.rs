@@ -1,4 +1,4 @@
-fn test()->(int, string){
-a + b;
-return (c + d, "hello");
+fn test() -> (int, string) {
+    a + b;
+    return (c + d, "hello");
 }

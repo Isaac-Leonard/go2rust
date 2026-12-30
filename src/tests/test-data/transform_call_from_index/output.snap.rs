@@ -1,3 +1,3 @@
-fn test(funcs: &[func_t]){
-funcs[0]()
+fn test(funcs: &[func_t]) {
+    funcs[0]()
 }

@@ -1,3 +1,1 @@
-fn test()->chan<thing>{
-
-}
+fn test() -> chan<thing> {}

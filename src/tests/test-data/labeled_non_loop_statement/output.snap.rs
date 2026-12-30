@@ -1,4 +1,4 @@
-fn test(){
-label![hasUnicode];
-s = s[i as usize..]
+fn test() {
+    label![hasUnicode];
+    s = s[i as usize..];
 }

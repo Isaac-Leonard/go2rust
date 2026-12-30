@@ -1,3 +1,1 @@
-fn test(first: string, second: i64){
-
-}
+fn test(first: string, second: i64) {}

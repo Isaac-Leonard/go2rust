@@ -1,3 +1,3 @@
-fn test()->string{
-return r#"test string "quoted""#;
+fn test() -> string {
+    return r#"test string "quoted""#;
 }

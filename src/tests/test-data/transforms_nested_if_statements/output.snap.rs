@@ -1,10 +1,6 @@
-fn test(){
-if true {
-if true {
-
-};
-if true {
-
-}
-}
+fn test() {
+    if true {
+        if true {}
+        if true {}
+    }
 }

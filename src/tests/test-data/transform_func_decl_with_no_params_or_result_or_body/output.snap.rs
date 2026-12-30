@@ -1,1 +1,3 @@
-unsafe extern "C" {fn test();}
+unsafe extern "C" {
+    fn test();
+}

@@ -1,3 +1,3 @@
-fn test(){
-let (mut ok, mut err) = calculate();
+fn test() {
+    let (mut ok, mut err) = calculate();
 }

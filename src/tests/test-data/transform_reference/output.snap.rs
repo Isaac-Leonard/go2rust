@@ -1,3 +1,3 @@
-fn test(){
-let mut y = &mut x;
+fn test() {
+    let mut y = &mut x;
 }

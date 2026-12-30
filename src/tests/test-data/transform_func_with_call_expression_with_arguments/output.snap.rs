@@ -1,3 +1,3 @@
-fn test(){
-myfunc(a, b)
+fn test() {
+    myfunc(a, b)
 }

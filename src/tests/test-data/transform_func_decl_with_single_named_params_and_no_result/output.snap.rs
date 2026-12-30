@@ -1,3 +1,1 @@
-fn test(count: i64){
-
-}
+fn test(count: i64) {}

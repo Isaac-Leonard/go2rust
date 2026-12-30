@@ -1,5 +1,5 @@
-fn test(){
-loop {
-break;
-}
+fn test() {
+    loop {
+        break;
+    }
 }

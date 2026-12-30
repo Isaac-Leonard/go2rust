@@ -1,3 +1,1 @@
-fn test(arg: HashMap<int, string>){
-
-}
+fn test(arg: HashMap<int, string>) {}

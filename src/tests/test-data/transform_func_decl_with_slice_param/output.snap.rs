@@ -1,3 +1,1 @@
-fn test(arg: &[first]){
-
-}
+fn test(arg: &[first]) {}

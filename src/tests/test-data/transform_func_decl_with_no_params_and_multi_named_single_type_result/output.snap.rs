@@ -1,5 +1,4 @@
-fn test()->(string, string){
-let mut first: string = Default::default();
-let mut last: string = Default::default();
-
+fn test() -> (string, string) {
+    let mut first: string = Default::default();
+    let mut last: string = Default::default();
 }

@@ -1,3 +1,1 @@
-fn test<t: any>(){
-
-}
+fn test<t: any>() {}

@@ -1,3 +1,3 @@
-fn test(arr: &[things]){
-arr[0]
+fn test(arr: &[things]) {
+    arr[0]
 }

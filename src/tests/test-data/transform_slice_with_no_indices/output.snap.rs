@@ -1,3 +1,3 @@
-fn test(){
-x[..]
+fn test() {
+    x[..]
 }

@@ -1,5 +1,3 @@
 impl Box {
-pub fn test(&mut self){
-
-}
+    pub fn test(&mut self) {}
 }

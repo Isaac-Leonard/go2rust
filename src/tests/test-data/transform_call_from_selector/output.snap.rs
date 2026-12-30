@@ -1,3 +1,3 @@
-fn test(r#box: square){
-r#box.side_length()
+fn test(r#box: square) {
+    r#box.side_length()
 }

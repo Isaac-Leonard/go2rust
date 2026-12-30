@@ -1,3 +1,3 @@
-fn test()->int{
-"hello" + &"world"
+fn test() -> int {
+    "hello" + &"world"
 }

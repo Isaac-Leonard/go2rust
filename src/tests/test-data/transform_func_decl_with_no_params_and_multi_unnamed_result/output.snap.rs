@@ -1,3 +1,1 @@
-fn test()->(string, error){
-
-}
+fn test() -> (string, error) {}

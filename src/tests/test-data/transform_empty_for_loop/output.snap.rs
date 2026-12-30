@@ -1,5 +1,3 @@
-fn test(){
-loop {
-
-}
+fn test() {
+    loop {}
 }

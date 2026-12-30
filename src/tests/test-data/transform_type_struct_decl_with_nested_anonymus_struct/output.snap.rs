@@ -1,8 +1,6 @@
 #[derive(Default)]
-pub struct AnonymousStruct1{
-
-}
+pub struct AnonymousStruct1 {}
 #[derive(Default)]
-struct test{
-pub first: AnonymousStruct1,
+struct test {
+    pub first: AnonymousStruct1,
 }

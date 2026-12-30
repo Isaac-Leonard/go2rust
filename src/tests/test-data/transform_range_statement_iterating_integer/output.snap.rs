@@ -1,5 +1,3 @@
-fn test(){
-for i in 0..5 {
-
-}
+fn test() {
+    for i in 0..5 {}
 }

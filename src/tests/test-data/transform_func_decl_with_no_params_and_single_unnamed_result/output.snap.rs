@@ -1,3 +1,1 @@
-fn test()->string{
-
-}
+fn test() -> string {}

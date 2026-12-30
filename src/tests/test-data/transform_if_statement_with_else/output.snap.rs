@@ -1,7 +1,3 @@
-fn test(){
-if a > b {
-do_thing()
-} else {
-do_other_thing()
-}
+fn test() {
+    if a > b { do_thing() } else { do_other_thing() }
 }

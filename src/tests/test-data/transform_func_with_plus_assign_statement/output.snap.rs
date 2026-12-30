@@ -1,3 +1,3 @@
-fn test(){
-a += b
+fn test() {
+    a += b;
 }

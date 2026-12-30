@@ -1,5 +1,3 @@
-fn test(){
-for (k, v) in hashmap {
-
-}
+fn test() {
+    for (k, v) in hashmap {}
 }

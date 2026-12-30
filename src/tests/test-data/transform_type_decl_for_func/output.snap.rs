@@ -1,1 +1,1 @@
-type test = Box<dyn Fn(string)->int>;
+type test = Box<dyn Fn(string) -> int>;

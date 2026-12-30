@@ -1,3 +1,3 @@
 trait test {
-fn callme()->string;
+    fn callme() -> string;
 }

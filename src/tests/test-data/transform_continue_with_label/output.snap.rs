@@ -1,5 +1,5 @@
-fn test(){
-loop {
-continue 'outter;
-}
+fn test() {
+    loop {
+        continue 'outter;
+    }
 }

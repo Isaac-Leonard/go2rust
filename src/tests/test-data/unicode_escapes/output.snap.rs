@@ -1,3 +1,3 @@
-fn test()->string{
-return "\u{fffd}";
+fn test() -> string {
+    return "\u{fffd}";
 }

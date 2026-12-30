@@ -1,5 +1,3 @@
-fn test(){
-external_package::Point {
-
-}
+fn test() {
+    external_package::Point {}
 }

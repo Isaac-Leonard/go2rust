@@ -1,3 +1,1 @@
-fn test(f: Box<dyn Fn(string, string)>){
-
-}
+fn test(f: Box<dyn Fn(string, string)>) {}

@@ -1,4 +1,4 @@
-fn test()->int{
-a + b;
-return c + d;
+fn test() -> int {
+    a + b;
+    return c + d;
 }

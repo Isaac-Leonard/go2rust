@@ -1,4 +1,3 @@
-fn test()->string{
-let mut name: string = Default::default();
-
+fn test() -> string {
+    let mut name: string = Default::default();
 }

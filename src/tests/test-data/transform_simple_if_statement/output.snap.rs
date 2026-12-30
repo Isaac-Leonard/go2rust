@@ -1,5 +1,5 @@
-fn test(){
-if a > b {
-do_thing()
-}
+fn test() {
+    if a > b {
+        do_thing()
+    }
 }

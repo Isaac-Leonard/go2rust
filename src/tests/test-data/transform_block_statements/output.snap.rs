@@ -1,7 +1,5 @@
-fn test(){
-a + b;
-{
-c + d
-};
-e + f
+fn test() {
+    a + b;
+    { c + d };
+    e + f
 }

@@ -1,4 +1,2 @@
 #[derive(Default)]
-struct test{
-
-}
+struct test {}

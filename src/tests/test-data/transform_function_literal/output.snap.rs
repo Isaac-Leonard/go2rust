@@ -1,5 +1,3 @@
-fn test(){
-a = |a: i64, b: i64|{
-a + b
-}
+fn test() {
+    a = |a: i64, b: i64| { a + b };
 }

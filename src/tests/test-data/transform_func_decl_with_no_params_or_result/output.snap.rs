@@ -1,3 +1,1 @@
-fn test(){
-
-}
+fn test() {}

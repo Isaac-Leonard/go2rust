@@ -1,3 +1,3 @@
-fn test(){
-let mut res = channel.recv();
+fn test() {
+    let mut res = channel.recv();
 }

@@ -1,3 +1,3 @@
-fn test(){
-let mut PI: float = 3.1415;
+fn test() {
+    let mut PI: float = 3.1415;
 }
