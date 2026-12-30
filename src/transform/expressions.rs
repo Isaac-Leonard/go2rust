@@ -419,6 +419,7 @@ fn convert_struct_literal(
     let mut fields = vec![];
     // If we can't determine names for fields then we will call `::new` on the struct instead passing the given fields as arguments, we should be able to determine the correct names in most cases.
     let mut unnamed_fields = false;
+    let mut output_macro = false;
     for (i, KeyedElement { key, val }) in values.values.iter().enumerate() {
         let (key, expected_type) = match key {
             Some(Element::Expr(Expression::Ident(ident))) => {
@@ -453,9 +454,12 @@ fn convert_struct_literal(
                 }
                 (Some(key), expected_type)
             }
-            // This is just to give a warning
+            // We output a macro instead and give a warning
             Some(key) => {
-                eprintln!("Warning: Found non identifier key for struct literal");
+                eprintln!(
+                    "Warning: Found non identifier key for struct {name}, outputting it as a macro"
+                );
+                output_macro = true;
                 (
                     Some(convert_element(key, context, settings).add_to(&mut extras)),
                     GoType::Unknown,
@@ -514,6 +518,11 @@ fn convert_struct_literal(
         }
         fields.push((key, val))
     }
+    let name = if output_macro {
+        format!("{name}!")
+    } else {
+        name.to_string()
+    };
     let mut expected_field_count = 0;
     for decl in &field_types.0 {
         match &decl.field {
