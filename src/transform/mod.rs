@@ -594,37 +594,3 @@ pub fn transform_ident(ident: &Ident) -> String {
         .to_string()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use std::{cell::RefCell, rc::Rc};
-
-    use gosyn::Parser;
-
-    use crate::type_inference::scope_resolution::find_idents_in_file;
-    use crate::type_inference::type_assignment::infer_types_for_file;
-    use crate::{Context, global_data::Settings, transform::convert_source, type_inference::Scope};
-
-    /// Transforms the golang string into rust then asserts that it is exactly equal to the given rust string.
-    fn assert_transformation(golang: &str, rust: &str) {
-        let mut parser = Parser::from(golang);
-        let file = parser
-            .parse_file()
-            .inspect_err(|e| eprintln!("{e:?}"))
-            .unwrap()
-            .into();
-        let scope = Rc::new(RefCell::new(Scope::new_universe()));
-        find_idents_in_file(&file, &mut scope.borrow_mut());
-        infer_types_for_file(
-            &file,
-            &mut Context::new(scope.clone()).next_scope().unwrap(),
-        );
-        let res = convert_source(
-            file,
-            &mut Context::new(scope).next_scope().unwrap(),
-            &mut Settings::default(),
-        )
-        .unwrap();
-        assert_eq!(res, rust);
-    }
-}
