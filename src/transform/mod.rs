@@ -156,6 +156,7 @@ pub fn convert_source(
     if settings.go_stdlib.is_some() {
         source = format!("use go_stdlib::*;\n{source}");
     }
+
     TokenStream::from_str(&source).map_err(|e| e.to_string())
 }
 
@@ -382,11 +383,7 @@ fn convert_type_decl(
             context.next_scope().unwrap();
         };
         type_decls.extend(convert_named_type(
-            &transform_ident(&spec.name),
-            &spec.typ,
-            spec.alias,
-            context,
-            settings,
+            &spec.name, &spec.typ, spec.alias, context, settings,
         ));
     }
     type_decls.join("\n")

@@ -345,7 +345,11 @@ fn convert_composite_literal(
         None => convert_lit_value(&lit.val, context, settings),
         Some(typ) => match typ {
             Type::Name(name) => {
-                convert_struct_literal(&convert_name(name), &lit.val, context, settings, infered)
+                // TODO Fix this
+                let name = Ident {
+                    name: convert_name(name),
+                };
+                convert_struct_literal(&name, &lit.val, context, settings, infered)
             }
             Type::Instantiated(instantiated) => {
                 match resolve_type_instantiation(instantiated.clone(), context.clone()).0 {
@@ -358,13 +362,13 @@ fn convert_composite_literal(
                         settings,
                         true,
                     ),
-                    _ => convert_struct_literal(
-                        &convert_name(&instantiated.name),
-                        &lit.val,
-                        context,
-                        settings,
-                        infered,
-                    ),
+                    _ => {
+                        // TODO fix this
+                        let name = Ident {
+                            name: convert_name(&instantiated.name),
+                        };
+                        convert_struct_literal(&name, &lit.val, context, settings, infered)
+                    }
                 }
             }
             Type::Map(map) => {
@@ -384,7 +388,6 @@ fn convert_composite_literal(
             ),
             Type::Struct(struct_type) => {
                 let name = generate_type_name(AnonymousType::Struct(struct_type), settings);
-                let name = format!("{name}{lifetime_decl}");
                 let mut extras = convert_struct(
                     &name,
                     struct_type,
@@ -410,14 +413,14 @@ fn convert_composite_literal(
 }
 
 fn convert_struct_literal(
-    name: &str,
+    name: &Ident,
     values: &LiteralValue,
     context: &mut Context,
     settings: &mut Settings,
     infered: bool,
 ) -> WithExtraTypeDecls {
     let mut extras = vec![];
-    let struct_type = context.get_type_or_unknown(name);
+    let struct_type = context.get_type_or_unknown(name.as_str());
     let field_types = resolve_struct_fields_for_go_type(struct_type.0, &struct_type.1);
     let mut fields = vec![];
     // If we can't determine names for fields then we will call `::new` on the struct instead passing the given fields as arguments, we should be able to determine the correct names in most cases.
@@ -460,7 +463,8 @@ fn convert_struct_literal(
             // We output a macro instead and give a warning
             Some(key) => {
                 eprintln!(
-                    "Warning: Found non identifier key for struct {name}, outputting it as a macro"
+                    "Warning: Found non identifier key for struct {}, outputting it as a macro",
+                    name.as_str()
                 );
                 output_macro = true;
                 (
@@ -522,9 +526,9 @@ fn convert_struct_literal(
         fields.push((key, val))
     }
     let name = if output_macro {
-        format!("{name}!")
+        format!("{}!", name.as_str())
     } else {
-        name.to_string()
+        name.as_str().to_string()
     };
     let mut expected_field_count = 0;
     for decl in &field_types.0 {
@@ -749,8 +753,8 @@ fn convert_slice_literal(
     include_lifetime: bool,
 ) -> WithExtraTypeDecls {
     let mut extras = vec![];
-    let el_type = convert_unnamed_type(&slice.typ, context, settings, infered, include_lifetime)
-        .add_to(&mut extras);
+    let el_type =
+        convert_unnamed_type(&slice.typ, context, settings, infered, false).add_to(&mut extras);
     if let Type::Struct(_) = &*slice.typ {
         context
             .scope
