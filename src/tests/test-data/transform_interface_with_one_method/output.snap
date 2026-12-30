@@ -1,0 +1,5 @@
+---
+source: src/tests/mod.rs
+extension: rs
+snapshot_kind: binary
+---

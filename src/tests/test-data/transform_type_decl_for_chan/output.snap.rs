@@ -1,0 +1,1 @@
+type myChan = chan<thing>;

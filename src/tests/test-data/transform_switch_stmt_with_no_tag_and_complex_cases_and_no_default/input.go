@@ -1,0 +1,3 @@
+package main;
+func test(){switch{case x==0:return 0;
+case x==1: dothing()}}
