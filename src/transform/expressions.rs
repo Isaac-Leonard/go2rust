@@ -54,13 +54,14 @@ pub fn convert_expr(
                         format!("{x} {operator} &{y}")
                     } else if left_type.is_char() && right_type.is_char() {
                         // Most operations that can be done on chars in go cannot be performed in rust so we just cast both values to u32, I'm sure this caan't go wrong
-                        format!("{x} as u32 {operator} {y} as u32")
+                        // We must wrap the first expression in brackets otherwise rust attempts to interpret the `<` as the start of generic parameters to `u32`.
+                        format!("({x} as u32) {operator} {y} as u32")
                     } else if left_type == right_type {
                         format!("{x} {operator} {y}")
                     } else if left_type.is_int() && right_type.is_char() {
-                        format!("{x} as u32 {operator} {y} as u32")
+                        format!("({x} as u32) {operator} {y} as u32")
                     } else if left_type.is_char() && right_type.is_int() {
-                        format!("{x} as u32 {operator} {y} as u32")
+                        format!("({x} as u32) {operator} {y} as u32")
                     } else {
                         format!("{x} {operator} {y}")
                     }
