@@ -71,6 +71,9 @@ pub fn convert_expr(
                         format!("{x}.recv()")
                     } else if operator == "&" {
                         format!("&mut {x}")
+                    } else if operator == "+" {
+                        // Rust does not support the unary + operator so we just return the expression without it
+                        x
                     } else {
                         format!("{operator}{x}")
                     }
