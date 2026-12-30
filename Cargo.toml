@@ -10,6 +10,8 @@ edition = "2024"
 clap = { version = "4.6.9", features = ["derive"] }
 gosyn = {"git"="https://github.com/Isaac-leonard/gosyn", rev = "d41a7a5f03644ec2b999632db941db3ed1c75b66"}
 prettyplease = "0.3.2"
+proc-macro2 = "1.0.113"
+quote = "1.0.47"
 regex = "1.13.2"
 syn = "3.0.12"
 

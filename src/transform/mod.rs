@@ -3,10 +3,12 @@ pub mod expressions;
 pub mod statements;
 pub mod types;
 
-use std::{collections::HashMap, path::PathBuf};
+use std::{collections::HashMap, path::PathBuf, str::FromStr};
 
 use context::TransformContext;
 use expressions::convert_expr;
+use proc_macro2::TokenStream;
+use quote::quote;
 use statements::convert_block_stmt;
 use types::{convert_go_type, convert_named_type, convert_type_element, convert_unnamed_type};
 
@@ -106,14 +108,15 @@ pub fn convert_package(
         let mut go_path = file.path.clone();
         go_path.set_extension("rs");
         let name = go_path.file_name().unwrap();
-        let path = path.join(name);
+        let path = &path.join(name);
         println!("Writing file {}", path.to_string_lossy());
         convert_file(
             file,
             &mut context.next_scope().unwrap(),
             |content| std::fs::write(path, content).map_err(|e| e.to_string()),
             settings,
-        )?;
+        )
+        .map_err(|e| format!("{e} for {path:?}"))?;
     }
     Ok(())
 }
@@ -128,15 +131,20 @@ pub fn convert_file(
     assert_eq!(context.scope.borrow().kind, ScopeKind::File);
     let content = convert_source(file, context, settings)?;
     // We insert this here because we don't want to put it in if we're converting a single file.
-    let content = format!("use super::*;\n\n{content}");
-    write(content)
+    let content = quote! {
+        use super::*;
+        #content
+    };
+
+    let syntax_tree = syn::parse2(content).map_err(|e| e.to_string())?;
+    write(prettyplease::unparse(&syntax_tree))
 }
 
 pub fn convert_source(
     file: File,
     context: &mut Context,
     settings: &mut Settings,
-) -> Result<String, String> {
+) -> Result<TokenStream, String> {
     assert_eq!(context.scope.borrow().kind, ScopeKind::File);
     let declarations = file
         .decl
@@ -148,7 +156,7 @@ pub fn convert_source(
     if settings.go_stdlib.is_some() {
         source = format!("use go_stdlib::*;\n{source}");
     }
-    Ok(source)
+    TokenStream::from_str(&source).map_err(|e| e.to_string())
 }
 
 fn convert_import(import: &Import, _context: &mut Context) -> Result<String, String> {

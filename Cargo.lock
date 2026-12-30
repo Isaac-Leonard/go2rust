@@ -166,6 +166,8 @@ dependencies = [
  "gosyn",
  "insta",
  "prettyplease",
+ "proc-macro2",
+ "quote",
  "regex",
  "syn 3.0.12",
  "test-each",
