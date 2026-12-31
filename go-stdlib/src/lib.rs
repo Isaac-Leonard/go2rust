@@ -80,9 +80,24 @@ impl<K, V> Clear for map<K, V> {
     }
 }
 
+#[macro_export]
+macro_rules! map {
+	// I'd much rather use `expr` here instead of `tt` but `expr` cannot be followed by a colon.
+    ($($key:tt: $val:tt), *) => (
+		{
+			let mut map=map::new();
+			$(map.insert($key, $val);
+			)*
+				map
+		}
+	)
+}
+
 #[cfg(test)]
 pub mod test {
-    use crate::len;
+    use std::collections::HashMap;
+
+    use crate::{len, map};
 
     #[test]
     fn len_can_take_the_right_types() {
@@ -98,5 +113,14 @@ pub mod test {
         len([0].as_slice());
         len(&[0].as_slice());
         len(&&&[0].as_slice());
+    }
+
+    #[test]
+    fn map_works() {
+        let mut test_map = HashMap::new();
+        test_map.insert("key", 42);
+        let map = map! {"key": 42};
+
+        assert_eq!(map, test_map)
     }
 }

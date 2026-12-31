@@ -816,7 +816,7 @@ fn convert_lit_value(
     };
 
     if keyed {
-        format!("hash_map!{{\n{elements}\n}}")
+        format!("map!{{\n{elements}\n}}")
     } else {
         format!("vec![{elements}]")
     }

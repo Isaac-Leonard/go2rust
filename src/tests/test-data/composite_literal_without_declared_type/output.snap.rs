@@ -1,5 +1,5 @@
 pub fn TestRetryResumed(t: &mut testing::T) {
-    return hash_map! {
+    return map! {
         "If-Range" : vec![ifHeader], "Range" : vec![rangeHeader]
     };
 }
