@@ -1,9 +1,7 @@
-use gosyn::token::Operator;
-
 use crate::{
     ast::{
-        ArrayType, BlockStmt, DeclStmt, ExprSwitchStmt, Expression, IfStmt, RangeStmt, SelectStmt,
-        SliceType, Statement, SwitchStmt, Type, TypeSwitchStmt,
+        ArrayType, BlockStmt, DeclStmt, ExprSwitchStmt, Expression, IfStmt, Operator, RangeStmt,
+        SelectStmt, SliceType, Statement, SwitchStmt, Type, TypeSwitchStmt,
     },
     type_inference::{
         BasicType, Context, GoType, ScopeKind, infer_type_for_expression, resolve_to_base_type,

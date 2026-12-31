@@ -1,9 +1,7 @@
-use gosyn::token::{LitKind, Operator};
-
 use crate::{
     ast::{
-        ArrayType, Call, Expression, Field, FieldDecl, FuncType, InstantiatedType, NameType,
-        Operation, ParenType, PointerType, SliceType, Type,
+        ArrayType, Call, Expression, Field, FieldDecl, FuncType, InstantiatedType, LitKind,
+        NameType, Operation, Operator, ParenType, PointerType, SliceType, Type,
     },
     type_inference::{Context, GoType},
 };
@@ -481,10 +479,10 @@ fn name_type_has_lifetime(name: &NameType, context: &Context) -> bool {
 mod test {
     use std::{assert_matches, cell::RefCell, rc::Rc};
 
-    use gosyn::{Parser, token::LitKind};
+    use gosyn::Parser;
 
     use crate::{
-        ast::{ArrayType, BasicLit, Expression, NameType, SliceType, Type},
+        ast::{ArrayType, BasicLit, Expression, LitKind, NameType, SliceType, Type},
         type_inference::{
             BasicType, Context, GoType, Scope, scope_resolution::find_idents_in_file,
             type_assignment::infer_types_for_file,

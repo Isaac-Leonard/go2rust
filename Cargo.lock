@@ -169,6 +169,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "regex",
+ "strum",
  "syn 3.0.12",
  "test-each",
 ]

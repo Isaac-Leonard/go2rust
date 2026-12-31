@@ -1,10 +1,10 @@
-use gosyn::token::{LitKind, Operator};
 use regex::regex;
 
 use crate::{
     ast::{
         ArrayType, Call, CompositeLit, Element, Expression, Field, FuncLit, Ident, Index,
-        KeyedElement, LiteralValue, MapType, NameType, Selector, Slice, SliceType, Type,
+        KeyedElement, LitKind, LiteralValue, MapType, NameType, Operator, Selector, Slice,
+        SliceType, Type,
     },
     global_data::Settings,
     transform::{

@@ -1,9 +1,8 @@
-use gosyn::token::{Keyword, Operator};
-
 use crate::{
     ast::{
-        BlockStmt, BranchStmt, DeclStmt, ExprSwitchStmt, Expression, ForStmt, IfStmt, LabeledStmt,
-        RangeStmt, ReturnStmt, ShortVarDecl, Statement, SwitchStmt, Type, TypeSwitchStmt,
+        BlockStmt, BranchStmt, DeclStmt, ExprSwitchStmt, Expression, ForStmt, IfStmt, Keyword,
+        LabeledStmt, Operator, RangeStmt, ReturnStmt, ShortVarDecl, Statement, SwitchStmt, Type,
+        TypeSwitchStmt,
     },
     global_data::Settings,
     transform::{expressions::convert_call, transform_ident},

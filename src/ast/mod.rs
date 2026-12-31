@@ -3,11 +3,13 @@
 mod declarations;
 mod expressions;
 mod statements;
+mod token;
 mod types;
 
 pub use declarations::*;
 pub use expressions::*;
 pub use statements::*;
+pub use token::*;
 pub use types::*;
 
 use std::fmt::Debug;
@@ -35,7 +37,7 @@ impl From<Rc<gosyn::ast::Comment>> for Comment {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Hash)]
 pub struct Ident {
     pub name: String,
 }
@@ -68,7 +70,7 @@ impl From<gosyn::ast::Ident> for Ident {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Hash)]
 pub struct QualifiedName {
     pub package: Ident,
     pub identifier: Ident,

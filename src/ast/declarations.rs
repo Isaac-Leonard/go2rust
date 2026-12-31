@@ -10,6 +10,13 @@ pub struct Decl<T> {
     pub specs: Vec<T>,
 }
 
+// Manual implementation here so we don't hash comments
+impl<T: std::hash::Hash> std::hash::Hash for Decl<T> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.specs.hash(state);
+    }
+}
+
 impl<T, R> From<gosyn::ast::Decl<T>> for Decl<R>
 where
     R: From<T>,
@@ -30,12 +37,27 @@ pub trait Spec {
     fn values(&self) -> &Vec<Expression>;
 }
 
-#[derive(Default, Debug, Clone, PartialEq)]
+#[derive(Default, Debug, Clone)]
 pub struct VarSpec {
     pub docs: Vec<Comment>,
     pub name: Vec<Ident>,
     pub typ: Option<Type>,
     pub values: Vec<Expression>,
+}
+
+impl PartialEq for VarSpec {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name && self.typ == other.typ && self.values == other.values
+    }
+}
+
+// Manual impl so we don't hash comments
+impl std::hash::Hash for VarSpec {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.name.hash(state);
+        self.typ.hash(state);
+        self.values.hash(state);
+    }
 }
 
 impl From<gosyn::ast::VarSpec> for VarSpec {
@@ -63,7 +85,7 @@ impl Spec for VarSpec {
     }
 }
 
-#[derive(Default, Debug, Clone, PartialEq)]
+#[derive(Default, Debug, Clone, PartialEq, Hash)]
 pub struct ShortVarDecl {
     pub name: Vec<Ident>,
     pub values: Vec<Expression>,
@@ -92,12 +114,26 @@ impl Spec for ShortVarDecl {
     }
 }
 
-#[derive(Default, Debug, Clone, PartialEq)]
+#[derive(Default, Debug, Clone)]
 pub struct ConstSpec {
     pub docs: Vec<Comment>,
     pub name: Vec<Ident>,
     pub typ: Option<Type>,
     pub values: Vec<Expression>,
+}
+
+impl PartialEq for ConstSpec {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name && self.typ == other.typ && self.values == other.values
+    }
+}
+
+impl std::hash::Hash for ConstSpec {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.name.hash(state);
+        self.typ.hash(state);
+        self.values.hash(state);
+    }
 }
 
 impl From<gosyn::ast::ConstSpec> for ConstSpec {
@@ -125,13 +161,31 @@ impl Spec for ConstSpec {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct TypeSpec {
     pub docs: Vec<Comment>,
     pub alias: bool,
     pub name: Ident,
     pub params: Vec<TypeParamDecl>,
     pub typ: Type,
+}
+
+impl PartialEq for TypeSpec {
+    fn eq(&self, other: &Self) -> bool {
+        self.alias == other.alias
+            && self.name == other.name
+            && self.params == other.params
+            && self.typ == other.typ
+    }
+}
+
+impl std::hash::Hash for TypeSpec {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.alias.hash(state);
+        self.name.hash(state);
+        self.params.hash(state);
+        self.typ.hash(state);
+    }
 }
 
 impl From<gosyn::ast::TypeSpec> for TypeSpec {

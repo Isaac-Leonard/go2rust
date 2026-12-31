@@ -1,6 +1,4 @@
-use gosyn::token::Operator;
-
-use crate::ast::{BlockStmt, DeclStmt, Expression, Statement, SwitchStmt};
+use crate::ast::{BlockStmt, DeclStmt, Expression, Operator, Statement, SwitchStmt};
 
 use super::{
     GoType, Scope, ScopeKind, add_const_decl_to_scope, add_type_decl_to_scope,

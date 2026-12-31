@@ -1,10 +1,8 @@
-use gosyn::token::{Keyword, Operator};
-
 use crate::{
     ast::{
         AssignStmt, BlockStmt, BranchStmt, Call, ExprSwitchStmt, Expression, FuncType, Ident,
-        IfStmt, InstantiatedType, NameType, Operation, QualifiedName, ShortVarDecl, Statement,
-        SwitchStmt, Type,
+        IfStmt, InstantiatedType, Keyword, NameType, Operation, Operator, QualifiedName,
+        ShortVarDecl, Statement, SwitchStmt, Type,
     },
     type_inference::Context,
 };
