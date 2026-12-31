@@ -4,7 +4,7 @@ use crate::utils::VecExt;
 
 use super::{BlockStmt, Comment, Expression, FuncType, Ident, ParameterSpec, Type, TypeParamDecl};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq)]
 pub struct Decl<T> {
     pub docs: Vec<Comment>,
     pub specs: Vec<T>,
@@ -37,7 +37,7 @@ pub trait Spec {
     fn values(&self) -> &Vec<Expression>;
 }
 
-#[derive(Default, Debug, Clone)]
+#[derive(Default, Debug, Clone, Eq)]
 pub struct VarSpec {
     pub docs: Vec<Comment>,
     pub name: Vec<Ident>,
@@ -85,7 +85,7 @@ impl Spec for VarSpec {
     }
 }
 
-#[derive(Default, Debug, Clone, PartialEq, Hash)]
+#[derive(Default, Debug, Clone, Eq, PartialEq, Hash)]
 pub struct ShortVarDecl {
     pub name: Vec<Ident>,
     pub values: Vec<Expression>,
@@ -114,7 +114,7 @@ impl Spec for ShortVarDecl {
     }
 }
 
-#[derive(Default, Debug, Clone)]
+#[derive(Default, Debug, Clone, Eq)]
 pub struct ConstSpec {
     pub docs: Vec<Comment>,
     pub name: Vec<Ident>,
@@ -161,7 +161,7 @@ impl Spec for ConstSpec {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Eq)]
 pub struct TypeSpec {
     pub docs: Vec<Comment>,
     pub alias: bool,
@@ -200,7 +200,7 @@ impl From<gosyn::ast::TypeSpec> for TypeSpec {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq)]
 pub struct FuncDecl {
     pub docs: Vec<Comment>,
     pub recv: Option<Vec<ParameterSpec>>,
@@ -222,7 +222,7 @@ impl From<gosyn::ast::FuncDecl> for FuncDecl {
 }
 
 #[allow(clippy::large_enum_variant)]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq)]
 pub enum Declaration {
     Function(FuncDecl),
     Type(Decl<TypeSpec>),

@@ -18,7 +18,7 @@ use std::rc::Rc;
 
 use crate::utils::VecExt;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq)]
 pub struct Comment {
     pub text: String,
 }
@@ -37,7 +37,7 @@ impl From<Rc<gosyn::ast::Comment>> for Comment {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Hash)]
+#[derive(Debug, Clone, Eq, Default, PartialEq, Hash)]
 pub struct Ident {
     pub name: String,
 }
@@ -70,7 +70,7 @@ impl From<gosyn::ast::Ident> for Ident {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Hash)]
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub struct QualifiedName {
     pub package: Ident,
     pub identifier: Ident,
@@ -85,7 +85,7 @@ impl From<gosyn::ast::QualifiedName> for QualifiedName {
     }
 }
 
-#[derive(Default, Debug, Clone, PartialEq)]
+#[derive(Default, Debug, Clone, Eq, PartialEq)]
 pub struct Import {
     pub name: Option<Ident>,
     pub path: StringLit,
@@ -100,7 +100,7 @@ impl From<gosyn::ast::Import> for Import {
     }
 }
 
-#[derive(Default, Debug, Clone, PartialEq)]
+#[derive(Default, Debug, Clone, Eq, PartialEq)]
 pub struct File {
     pub path: PathBuf,
     pub line_info: Vec<usize>,
@@ -125,7 +125,7 @@ impl From<gosyn::ast::File> for File {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Eq, PartialEq)]
 pub struct Package {
     pub name: Ident,
     pub path: PathBuf,
